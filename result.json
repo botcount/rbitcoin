@@ -1,16 +1,16 @@
 {
- "sha": "3d98bff26f18569278e34ef372af8abdfbe9aaf1",
+ "sha": "35ecaee904f6a4aca267bf16c18fbcad26929936",
  "ok": true,
  "failed": [],
  "warn": [],
- "secs": 163,
+ "secs": 233,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 3,
+   "secs": 4,
    "lines": [],
-   "note": "9 commit(s) on master~106, 20 files"
+   "note": "12 commit(s) on master~3, 20 files"
   },
   {
    "name": "fmt",
@@ -29,7 +29,7 @@
   {
    "name": "qc scripts",
    "ok": true,
-   "secs": 22,
+   "secs": 19,
    "lines": [],
    "note": ""
   },
@@ -46,23 +46,25 @@
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 15,
+   "secs": 27,
    "lines": [
+    "    Checking rbitcoin-rpc v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-rpc)",
+    "    Checking rbitcoin-sv2 v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-sv2)",
     "    Checking rbitcoin-esplora v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-esplora)",
     "    Checking rbitcoin-node v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.71s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.31s"
    ],
    "note": ""
   },
   {
    "name": "doc",
    "ok": true,
-   "secs": 5,
+   "secs": 17,
    "lines": [
     "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
     " Documenting rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.49s",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.10s",
     "   Generated /var/cache/muse-build/target/i2089/doc/rbitcoin_bench/index.html and 16 other files"
    ],
    "note": ""
@@ -70,21 +72,21 @@
   {
    "name": "crap (cc of new/grown fns)",
    "ok": true,
-   "secs": 0,
+   "secs": 1,
    "lines": [],
    "note": ""
   },
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 112,
+   "secs": 141,
    "lines": [
-    "5320 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "5513 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
-   "note": "5320 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": "5513 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
- "base": "ebc6e6787c9f790366d5d6e5a292ff718e6bbc8d",
- "behind": 106,
+ "base": "53b7f93b6b865c1a1ac5a0755a421394a405a013",
+ "behind": 3,
  "sandbox": true
 }
