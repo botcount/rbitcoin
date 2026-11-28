@@ -802,14 +802,22 @@ pub const MAX_TX_OUTSPENDS_PAGE: u32 = 10_000;
 /// The node's single heavy turn when an outspends reply has more than
 /// `--heavy-sh-creates` entries, so only one such reply is built at a
 /// time. Taken before any spender is read and held for the whole build.
-/// `0` for that flag turns the turn off for outspends too.
+/// `0` for that flag turns the turn off for scripthash joins, but
+/// outspends keeps the fixed [`MAX_TX_OUTSPENDS_PAGE`] ceiling it had
+/// before the flag applied to it: this route stays serialized whatever
+/// the flag says.
 #[doc(hidden)]
 pub fn outspends_heavy_turn(
     query: &Query,
     entries: u64,
 ) -> Result<Option<rbitcoin_query::scripthash::JoinAdmit>, rbitcoin_query::QueryError> {
     let heavy = query.heavy_sh_creates();
-    if heavy == 0 || entries <= u64::from(heavy) {
+    let threshold = if heavy == 0 {
+        MAX_TX_OUTSPENDS_PAGE
+    } else {
+        heavy
+    };
+    if entries <= u64::from(threshold) {
         return Ok(None);
     }
     query.take_heavy_turn().map(Some)
