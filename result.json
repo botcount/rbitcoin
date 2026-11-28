@@ -1,16 +1,16 @@
 {
- "sha": "5dc6faaaa580de4f3c6c0e51e1fcd8765214b8d6",
+ "sha": "3d98bff26f18569278e34ef372af8abdfbe9aaf1",
  "ok": true,
  "failed": [],
  "warn": [],
- "secs": 142,
+ "secs": 163,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
    "secs": 3,
    "lines": [],
-   "note": "7 commit(s) on master~3, 20 files"
+   "note": "9 commit(s) on master~106, 20 files"
   },
   {
    "name": "fmt",
@@ -29,7 +29,7 @@
   {
    "name": "qc scripts",
    "ok": true,
-   "secs": 20,
+   "secs": 22,
    "lines": [],
    "note": ""
   },
@@ -46,24 +46,23 @@
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 14,
+   "secs": 15,
    "lines": [
     "    Checking rbitcoin-esplora v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-esplora)",
-    "    Checking rbitcoin-rpc v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-rpc)",
     "    Checking rbitcoin-node v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.31s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.71s"
    ],
    "note": ""
   },
   {
    "name": "doc",
    "ok": true,
-   "secs": 6,
+   "secs": 5,
    "lines": [
-    " Documenting rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
     "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.55s",
+    " Documenting rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/i2089/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.49s",
     "   Generated /var/cache/muse-build/target/i2089/doc/rbitcoin_bench/index.html and 16 other files"
    ],
    "note": ""
@@ -78,7 +77,7 @@
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 94,
+   "secs": 112,
    "lines": [
     "5320 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
@@ -86,6 +85,6 @@
   }
  ],
  "base": "ebc6e6787c9f790366d5d6e5a292ff718e6bbc8d",
- "behind": 3,
+ "behind": 106,
  "sandbox": true
 }
