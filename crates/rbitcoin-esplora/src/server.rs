@@ -723,8 +723,9 @@ impl BodyGate {
 }
 
 /// Read a request body before [`admit_connection`], under an upload permit
-/// and the gate's body read timeout. A slow upload then holds an upload
-/// permit, not a listener slot, so it cannot keep bodiless requests out.
+/// and the gate's body read timeout, which bounds the wait for the permit
+/// as well as the read. A slow upload then holds an upload permit, not a
+/// listener slot, so it cannot keep bodiless requests out.
 async fn read_body_first(State(gate): State<BodyGate>, req: Request, next: Next) -> Response {
     let hint = hyper::body::Body::size_hint(req.body());
     if hint.exact() == Some(0) {
@@ -735,14 +736,21 @@ async fn read_body_first(State(gate): State<BodyGate>, req: Request, next: Next)
     if hint.lower() > gate.max_body as u64 {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let Ok(permit) = gate.sem.clone().acquire_owned().await else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    };
     let (parts, body) = req.into_parts();
-    let bytes = match tokio::time::timeout(gate.timeout, read_limited(body, gate.max_body)).await {
+    let sem = gate.sem.clone();
+    let max_body = gate.max_body;
+    let phase = async move {
+        let permit = sem
+            .acquire_owned()
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let bytes = read_limited(body, max_body).await?;
+        Ok::<_, StatusCode>((permit, bytes))
+    };
+    let (permit, bytes) = match tokio::time::timeout(gate.timeout, phase).await {
         Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
         Ok(Err(status)) => return status.into_response(),
-        Ok(Ok(bytes)) => bytes,
+        Ok(Ok(pair)) => pair,
     };
     // Held until the request is answered, so bodies waiting for a slot
     // stay under `max_conn * max_body`.

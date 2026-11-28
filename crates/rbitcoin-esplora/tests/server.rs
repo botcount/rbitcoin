@@ -53,18 +53,28 @@ fn esplora_config_defaults_carry_the_body_read_timeout() {
     assert_eq!(cfg.accept_multiplier, DEFAULT_ACCEPT_MULTIPLIER);
 }
 
-/// The outspends heavy turn follows `--heavy-sh-creates` on the query: off
-/// (`0`) never takes it, and the threshold is that count, not a fixed page.
+/// The outspends heavy turn follows `--heavy-sh-creates` on the query,
+/// except at `0`, where outspends keeps its fixed page-size ceiling:
+/// this route stays serialized whatever the flag says.
 #[test]
 fn outspends_heavy_turn_follows_heavy_sh_creates() {
     let (_dir, q) = temp_query("outspends-heavy-follows-flag");
+    let ceiling = u64::from(handlers::MAX_TX_OUTSPENDS_PAGE);
     q.set_heavy_sh_creates(0);
     assert!(
-        handlers::outspends_heavy_turn(&q, 20_000)
+        handlers::outspends_heavy_turn(&q, ceiling)
             .unwrap()
             .is_none(),
-        "heavy off takes no turn at any entry count"
+        "at 0, entries at the fixed ceiling stay light"
     );
+    let turn = handlers::outspends_heavy_turn(&q, ceiling + 1)
+        .unwrap()
+        .expect("at 0, entries above the fixed ceiling take the turn");
+    assert!(
+        handlers::outspends_heavy_turn(&q, ceiling + 1).is_err(),
+        "a second reply above the ceiling is refused while the turn is held"
+    );
+    drop(turn);
     q.set_heavy_sh_creates(5);
     assert!(
         handlers::outspends_heavy_turn(&q, 5).unwrap().is_none(),
@@ -611,9 +621,9 @@ async fn slow_body_is_408_at_the_body_read_timeout() {
 }
 
 /// A `--esplora-body-read-timeout` above the idle timeout is the real
-/// body deadline: the request timeout is derived as the larger of the
-/// two inside `run_esplora`. The idle timeout itself is not raised, so a
-/// socket that sends no headers still closes at it.
+/// body deadline: the body is read outside the request timeout layer,
+/// under the body read timeout alone. The idle timeout itself is not
+/// raised, so a socket that sends no headers still closes at it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn body_deadline_above_idle_holds_and_idle_still_closes_silent_sockets() {
     let (_dir, q) = temp_query("esplora-body-timeout-above-idle");
@@ -2773,6 +2783,75 @@ async fn answered_upload_holds_its_permit_until_the_response() {
     );
     drop(store);
     drop(post);
+    handle.shutdown().await;
+}
+
+/// With the only upload permit held by a request that is parked waiting
+/// for its answer, a second POST is answered 408 at the body read
+/// timeout: the wait for a permit is inside the body deadline, not
+/// unbounded.
+#[cfg(debug_assertions)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn upload_permit_wait_is_bounded_by_the_body_read_timeout() {
+    let (_dir, q) = temp_query("upload-permit-wait");
+    let mut cfg = EsploraConfig::with_network("127.0.0.1:0".parse().unwrap(), Network::Regtest);
+    cfg.limits.max_connections = 1;
+    cfg.body_read_timeout = Duration::from_millis(300);
+    q.set_api_read_budget(1);
+    let q = Arc::new(q);
+    let store = q
+        .api_read_budget()
+        .acquire(rbitcoin_query::ApiSurface::Rpc)
+        .await;
+    let handle = run_esplora(cfg, Arc::clone(&q), None)
+        .await
+        .expect("listen");
+    let body = br#"{"addresses":[]}"#;
+    let head = format!(
+        "POST /addresses/txs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    let mut first = TcpStream::connect(handle.local_addr).await.unwrap();
+    first.write_all(head.as_bytes()).await.unwrap();
+    first.write_all(body).await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while handle.uploads.held() < 1 {
+        assert!(
+            Instant::now() < deadline,
+            "the first POST did not take the upload permit"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let started = Instant::now();
+    let mut second = TcpStream::connect(handle.local_addr).await.unwrap();
+    second
+        .write_all(
+            format!(
+                "POST /addresses/txs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    second.write_all(body).await.unwrap();
+    let mut reply = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), second.read_to_end(&mut reply)).await;
+    assert!(
+        read.is_ok(),
+        "no answer within 5s while every upload permit was held"
+    );
+    let text = String::from_utf8_lossy(&reply);
+    assert!(
+        text.contains("408"),
+        "a permit-starved POST is 408 at the body deadline: {text}"
+    );
+    assert!(
+        started.elapsed() >= Duration::from_millis(200),
+        "answered in {:?}, before the 300ms body deadline",
+        started.elapsed()
+    );
+    drop(store);
     handle.shutdown().await;
 }
 
