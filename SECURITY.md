@@ -86,7 +86,12 @@ that affect consensus, P2P attack surface, or Electrum/query integrity.
   neither a client that stops reading nor one that accepts a trickle can hold
   its socket. A request that finds
   the in-flight cap full waits. That wait counts against the request timeout
-  and the answer is then 408 (`admit_connection`, `TimeoutLayer`). Health,
+  and the answer is then 408 (`admit_connection`, `TimeoutLayer`). A request
+  body is read before the request takes a slot, under one of as many upload
+  permits as there are slots and a deadline of `--esplora-body-read-timeout`
+  (default 30 s); at a large value, that many slow uploads can hold every
+  permit for up to the deadline (at most 24 h), and other POSTs are answered
+  408 when their own body deadline passes. Health,
   Esplora, Electrum, and inbound P2P leave a
   descriptor reserve so the store and RPC can still open files. That reserve
   is Unix; Windows does not count descriptors and does not apply it. The numbers are
