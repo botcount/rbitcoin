@@ -54,8 +54,8 @@ fn esplora_config_defaults_carry_the_body_read_timeout() {
 }
 
 /// The outspends heavy turn follows `--heavy-sh-creates` on the query,
-/// except at `0`, where outspends keeps its fixed page-size ceiling:
-/// this route stays serialized whatever the flag says.
+/// capped at the fixed page-size ceiling: the flag can only lower the
+/// threshold, and at `0` outspends falls back to that ceiling.
 #[test]
 fn outspends_heavy_turn_follows_heavy_sh_creates() {
     let (_dir, q) = temp_query("outspends-heavy-follows-flag");
@@ -86,6 +86,24 @@ fn outspends_heavy_turn_follows_heavy_sh_creates() {
     assert!(
         handlers::outspends_heavy_turn(&q, 6).is_err(),
         "a second reply above the threshold is refused while the turn is held"
+    );
+    drop(turn);
+    // Above the ceiling the flag no longer raises the threshold: a
+    // reply over the fixed ceiling still takes the turn, so raising
+    // --heavy-sh-creates cannot disable this route's serialization.
+    q.set_heavy_sh_creates(250_000);
+    assert!(
+        handlers::outspends_heavy_turn(&q, ceiling)
+            .unwrap()
+            .is_none(),
+        "entries at the fixed ceiling stay light at a large flag value"
+    );
+    let turn = handlers::outspends_heavy_turn(&q, ceiling + 1)
+        .unwrap()
+        .expect("entries above the fixed ceiling take the turn at a large flag value");
+    assert!(
+        handlers::outspends_heavy_turn(&q, ceiling + 1).is_err(),
+        "a second reply above the ceiling is refused while the turn is held"
     );
     drop(turn);
 }

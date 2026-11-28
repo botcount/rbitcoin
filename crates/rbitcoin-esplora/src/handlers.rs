@@ -800,12 +800,13 @@ pub async fn tx_outspend(
 pub const MAX_TX_OUTSPENDS_PAGE: u32 = 10_000;
 
 /// The node's single heavy turn when an outspends reply has more than
-/// `--heavy-sh-creates` entries, so only one such reply is built at a
-/// time. Taken before any spender is read and held for the whole build.
-/// `0` for that flag turns the turn off for scripthash joins, but
-/// outspends keeps the fixed [`MAX_TX_OUTSPENDS_PAGE`] ceiling it had
-/// before the flag applied to it: this route stays serialized whatever
-/// the flag says.
+/// the threshold entries, so only one such reply is built at a time.
+/// Taken before any spender is read and held for the whole build. The
+/// threshold is `--heavy-sh-creates` capped at [`MAX_TX_OUTSPENDS_PAGE`]:
+/// the flag can only lower it, and `0` falls back to the cap, so
+/// raising the flag never disables this route's serialization (the
+/// guard the #1953 fix added). Scripthash joins still treat `0` as
+/// off; only outspends falls back.
 #[doc(hidden)]
 pub fn outspends_heavy_turn(
     query: &Query,
@@ -815,7 +816,7 @@ pub fn outspends_heavy_turn(
     let threshold = if heavy == 0 {
         MAX_TX_OUTSPENDS_PAGE
     } else {
-        heavy
+        heavy.min(MAX_TX_OUTSPENDS_PAGE)
     };
     if entries <= u64::from(threshold) {
         return Ok(None);
