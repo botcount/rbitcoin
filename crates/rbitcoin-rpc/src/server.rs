@@ -246,7 +246,8 @@ pub struct AppState {
     pub work_queue: Arc<tokio::sync::Semaphore>,
     /// Separate from [`Self::work_queue`]. REST must not take an RPC slot.
     pub rest_queue: Arc<tokio::sync::Semaphore>,
-    /// Built REST reply bytes not yet written. [`REST_REPLY_BYTES`] in a server, or the configured `--rest-reply-bytes`.
+    /// Built REST reply bytes not yet written. [`REST_REPLY_BYTES`] in a
+    /// server, or the configured `--rest-reply-bytes`.
     pub rest_reply_bytes: ReplyBytes,
     pub rest: bool,
     pub require_auth: bool,
