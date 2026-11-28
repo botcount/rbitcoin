@@ -3229,6 +3229,11 @@ pub async fn start_esplora_if_ready(
     ecfg.min_drain_rate = min_drain_rate;
     ecfg.body_read_timeout = body_read_timeout;
     ecfg.accept_multiplier = accept_multiplier;
+    // The request timeout (the listener idle timeout) wraps the body gate,
+    // so a body deadline above it would silently do nothing. Raise the idle
+    // timeout to cover it: the request timeout becomes the larger of the
+    // two, and the flag is effective up to its 86400 s bound.
+    ecfg.limits.idle_timeout = ecfg.limits.idle_timeout.max(body_read_timeout);
     if let Some(blocksonly) = block_template {
         let q = Arc::clone(&hub.query);
         let mp = Arc::clone(mempool);

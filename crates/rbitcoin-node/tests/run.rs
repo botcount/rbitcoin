@@ -2589,6 +2589,125 @@ async fn start_esplora_applies_max_inflight() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `start_esplora_if_ready` applies non-default
+/// `--esplora-body-read-timeout` and `--esplora-accept-multiplier`.
+/// Config tests stop at `NodeConfig` and listener tests set
+/// `EsploraConfig` directly, so dropping either assignment here would
+/// pass those tests and fail this one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_esplora_applies_body_timeout_and_accept_multiplier() {
+    use rbitcoin_consensus::{ChainParams, Milestone};
+    use rbitcoin_esplora::server::EsploraListen;
+    use rbitcoin_net::{ChainHub, MempoolHub};
+    use rbitcoin_primitives::Network;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    let dir = scratch_dir("esplora-body-timeout-multiplier");
+    let hub = Arc::new(ChainHub::new(
+        Query::open_or_create_tiny(dir.join("store")).unwrap(),
+        ChainParams::regtest(),
+        Milestone::NONE,
+    ));
+    let mp = MempoolHub::open(dir.join("mempool"), Arc::clone(&hub.query)).unwrap();
+    let shutdown = Shutdown::new();
+    let max_inflight = 2;
+    let accept_multiplier = 1;
+    let cap = rbitcoin_esplora::server::esplora_accept_cap(max_inflight, accept_multiplier);
+    assert_eq!(cap, 2);
+    let handles = start_esplora_if_ready(
+        true,
+        Some(EsploraListen::Tcp("127.0.0.1:0".parse().unwrap())),
+        Network::Regtest,
+        None,
+        max_inflight,
+        rbitcoin_esplora::DEFAULT_MIN_DRAIN_RATE,
+        Duration::from_millis(300),
+        accept_multiplier,
+        &shutdown,
+        Arc::clone(&hub),
+        &mp,
+    )
+    .await
+    .unwrap();
+    let addr = handles[0].local_addr;
+
+    // A stalled body is answered 408 at the 300 ms deadline. With the
+    // default 30 s body timeout it would not answer within the 5 s wait.
+    let mut stream = TcpStream::connect(addr).await.expect("connect");
+    stream
+        .write_all(b"POST /tx HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc")
+        .await
+        .expect("write");
+    let mut buf = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut buf)).await;
+    assert!(read.is_ok(), "no answer within 5s for a stalled body");
+    let text = String::from_utf8_lossy(&buf);
+    assert!(text.contains("408"), "a stalled body is 408: {text}");
+    drop(stream);
+
+    // The accept cap is the in-flight cap itself, not eight times it.
+    // With the default multiplier the listener would hold up to 16.
+    let mut opened = Vec::new();
+    for _ in 0..(cap + 16) {
+        opened.push(TcpStream::connect(addr).await.expect("connect"));
+    }
+    let still = accepted_within(opened, cap).await;
+    assert!(
+        !still.is_empty() && still.len() <= cap,
+        "esplora held {} idle TCP connections; cap is {cap}",
+        still.len()
+    );
+    drop(still);
+    for h in handles {
+        h.shutdown().await;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Probe until the accept loop has refused down to `cap`, or the deadline.
+async fn accepted_within(
+    mut opened: Vec<tokio::net::TcpStream>,
+    cap: usize,
+) -> Vec<tokio::net::TcpStream> {
+    use tokio::io::AsyncReadExt;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let mut probes = tokio::task::JoinSet::new();
+        for mut sock in opened {
+            probes.spawn(async move {
+                let mut buf = [0u8; 1];
+                let open = match tokio::time::timeout(
+                    Duration::from_millis(20),
+                    sock.read(&mut buf),
+                )
+                .await
+                {
+                    Err(_) => true,
+                    Ok(Ok(0)) | Ok(Err(_)) => false,
+                    Ok(Ok(_)) => true,
+                };
+                (sock, open)
+            });
+        }
+        let mut still = Vec::new();
+        while let Some(joined) = probes.join_next().await {
+            let (sock, open) = joined.expect("probe");
+            if open {
+                still.push(sock);
+            }
+        }
+        if !still.is_empty() && still.len() <= cap {
+            return still;
+        }
+        if std::time::Instant::now() >= deadline {
+            return still;
+        }
+        opened = still;
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+}
+
 fn dial_sockets(
     rx: &mut tokio::sync::mpsc::UnboundedReceiver<rbitcoin_net::DialRequest>,
 ) -> Vec<SocketAddr> {

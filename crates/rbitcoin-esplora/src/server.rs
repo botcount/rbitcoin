@@ -522,7 +522,10 @@ pub struct EsploraConfig {
     /// (`--esplora-body-read-timeout`). Default
     /// [`ESPLORA_BODY_READ_TIMEOUT`]. The request timeout (the listener
     /// idle timeout, floored at 1 s) wraps the body read, so it caps this
-    /// value: the smaller of the two is the real deadline.
+    /// value: the smaller of the two is the real deadline. A caller that
+    /// builds the config from the flag raises `limits.idle_timeout` to at
+    /// least this value when the flag must be effective above the idle
+    /// default.
     pub body_read_timeout: Duration,
     /// Accepted sockets per request in flight
     /// (`--esplora-accept-multiplier`, >= 1). Default

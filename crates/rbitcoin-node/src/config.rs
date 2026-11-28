@@ -510,7 +510,9 @@ pub struct NodeConfig {
     pub esplora_min_drain_rate: u64,
     /// A request body must arrive within this time
     /// (`--esplora-body-read-timeout`, 1 to 86400 s). Default
-    /// [`rbitcoin_esplora::server::ESPLORA_BODY_READ_TIMEOUT`].
+    /// [`rbitcoin_esplora::server::ESPLORA_BODY_READ_TIMEOUT`]. The node
+    /// start raises the listener idle timeout to at least this value, so a
+    /// value above the 120 s default is the real deadline, not the cap.
     pub esplora_body_read_timeout: Duration,
     /// Accepted Esplora sockets per request in flight
     /// (`--esplora-accept-multiplier`, >= 1). Default
