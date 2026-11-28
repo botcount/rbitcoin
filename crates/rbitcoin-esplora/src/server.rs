@@ -520,12 +520,11 @@ pub struct EsploraConfig {
     pub min_drain_rate: u64,
     /// A request body must arrive within this time
     /// (`--esplora-body-read-timeout`). Default
-    /// [`ESPLORA_BODY_READ_TIMEOUT`]. The request timeout (the listener
-    /// idle timeout, floored at 1 s) wraps the body read, so it caps this
-    /// value: the smaller of the two is the real deadline. A caller that
-    /// builds the config from the flag raises `limits.idle_timeout` to at
-    /// least this value when the flag must be effective above the idle
-    /// default.
+    /// [`ESPLORA_BODY_READ_TIMEOUT`]. The body is read under this
+    /// deadline alone, before the request takes a slot; the request
+    /// timeout starts once the body is in. A value above the idle
+    /// timeout is therefore the real deadline, and the idle timeout
+    /// itself is not raised: silent sockets still close at it.
     pub body_read_timeout: Duration,
     /// Accepted sockets per request in flight
     /// (`--esplora-accept-multiplier`, >= 1). Default
@@ -1558,10 +1557,12 @@ pub async fn run_esplora(
     } else {
         rest
     };
-    // Outer → inner: timeout → body read → (BlindBit permit) → concurrency
+    // Outer → inner: body read → timeout → (BlindBit permit) → concurrency
     // → body limit → meter → chain-view stamp → heavy JSON encode. The
-    // timeout goes on last, outside the limit, so the wait for a slot counts
-    // against it.
+    // body read carries its own deadline (the body read timeout), so the
+    // request timeout starts once the body is in: it covers the wait for
+    // a slot and the work, and a body deadline above the idle timeout is
+    // effective without loosening either.
     let admit = AdmitGate::new(max_conn);
     let body_gate = BodyGate {
         sem: Arc::new(Semaphore::new(max_conn)),
@@ -1590,8 +1591,8 @@ pub async fn run_esplora(
     let body_first = || middleware::from_fn_with_state(body_gate.clone(), read_body_first);
     let request_timeout = || TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, timeout);
     let rest = listener_layers(rest.fallback(fallback_404))
-        .layer(body_first())
-        .layer(request_timeout());
+        .layer(request_timeout())
+        .layer(body_first());
     // BlindBit takes its own permit before a listener slot, so a scan queued
     // on it holds no slot. One timeout covers both waits. Merged after the
     // listener layers, so they wrap these routes once.
@@ -1601,8 +1602,8 @@ pub async fn run_esplora(
                 Arc::clone(&blindbit_limit),
                 crate::blindbit::blindbit_permit_mw,
             ))
-            .layer(body_first())
-            .layer(request_timeout());
+            .layer(request_timeout())
+            .layer(body_first());
         rest.merge(blindbit)
     } else {
         rest

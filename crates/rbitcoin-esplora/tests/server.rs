@@ -610,19 +610,34 @@ async fn slow_body_is_408_at_the_body_read_timeout() {
     handle.shutdown().await;
 }
 
-/// A `--esplora-body-read-timeout` above the request timeout does not
-/// extend a body read past it: the request timeout (the listener idle
-/// timeout) wraps the body gate, so it is the real upper bound and the
-/// answer is still 408, at the request timeout rather than the flag.
+/// A `--esplora-body-read-timeout` above the idle timeout is the real
+/// body deadline: the request timeout is derived as the larger of the
+/// two inside `run_esplora`. The idle timeout itself is not raised, so a
+/// socket that sends no headers still closes at it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn body_read_timeout_is_capped_by_the_request_timeout() {
-    let (_dir, q) = temp_query("esplora-body-timeout-cap");
+async fn body_deadline_above_idle_holds_and_idle_still_closes_silent_sockets() {
+    let (_dir, q) = temp_query("esplora-body-timeout-above-idle");
     let (h0, cb0) = coinbase(0, Fk::NULL, None);
     q.connect_block(Height(0), &h0, &[cb0]).unwrap();
     let mut cfg = EsploraConfig::with_network("127.0.0.1:0".parse().unwrap(), Network::Regtest);
-    cfg.limits.idle_timeout = Duration::from_secs(2);
-    cfg.body_read_timeout = Duration::from_secs(3600);
+    cfg.limits.idle_timeout = Duration::from_secs(1);
+    cfg.body_read_timeout = Duration::from_secs(4);
     let handle = run_esplora(cfg, Arc::new(q), None).await.expect("listen");
+    let mut silent = TcpStream::connect(handle.local_addr)
+        .await
+        .expect("connect");
+    let started = Instant::now();
+    let mut byte = [0u8; 1];
+    let read = tokio::time::timeout(Duration::from_secs(3), silent.read(&mut byte)).await;
+    assert!(
+        read.is_ok(),
+        "a silent socket was still open after 3s; the idle timeout is 1s"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "a silent socket closed in {:?}, not at the idle timeout",
+        started.elapsed()
+    );
     let mut stream = TcpStream::connect(handle.local_addr)
         .await
         .expect("connect");
@@ -632,13 +647,13 @@ async fn body_read_timeout_is_capped_by_the_request_timeout() {
         .expect("write");
     let started = Instant::now();
     let mut buf = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(15), stream.read_to_end(&mut buf)).await;
-    assert!(read.is_ok(), "no answer within 15s for a stalled body");
+    let read = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut buf)).await;
+    assert!(read.is_ok(), "no answer within 10s for a stalled body");
     let text = String::from_utf8_lossy(&buf);
     assert!(text.contains("408"), "a stalled body is 408: {text}");
     assert!(
-        started.elapsed() >= Duration::from_secs(1),
-        "answered in {:?}, before either deadline",
+        started.elapsed() >= Duration::from_secs(3),
+        "answered in {:?}, at the idle cap rather than the 4s body deadline",
         started.elapsed()
     );
     handle.shutdown().await;
