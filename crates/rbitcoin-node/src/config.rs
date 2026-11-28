@@ -513,7 +513,8 @@ pub struct NodeConfig {
     /// [`rbitcoin_esplora::server::ESPLORA_BODY_READ_TIMEOUT`]. The body
     /// is read under this deadline before the request takes a slot, so a
     /// value above the 120 s idle default is the real deadline; the idle
-    /// timeout itself is not raised.
+    /// timeout itself is not raised. The request timeout starts once the
+    /// body is in.
     pub esplora_body_read_timeout: Duration,
     /// Accepted Esplora sockets per request in flight
     /// (`--esplora-accept-multiplier`, >= 1). Default
