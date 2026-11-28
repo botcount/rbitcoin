@@ -1,21 +1,21 @@
 {
- "sha": "f4b6f3b0a1575c3d279128798506cb0a76c281e6",
+ "sha": "80fb73dbe9f9b8b037a443cb92c6ad0e23732834",
  "ok": true,
  "failed": [],
  "warn": [],
- "secs": 1531,
+ "secs": 180,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 65,
+   "secs": 3,
    "lines": [],
-   "note": "2 commit(s) on master~0, 22 files"
+   "note": "2 commit(s) on master~3, 22 files"
   },
   {
    "name": "fmt",
    "ok": true,
-   "secs": 6,
+   "secs": 5,
    "lines": [],
    "note": ""
   },
@@ -29,7 +29,7 @@
   {
    "name": "qc scripts",
    "ok": true,
-   "secs": 35,
+   "secs": 20,
    "lines": [],
    "note": ""
   },
@@ -45,25 +45,25 @@
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 122,
+   "secs": 26,
    "lines": [
-    "    Checking rbitcoin-rpc v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-rpc)",
     "    Checking rbitcoin-sv2 v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-rpc v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-rpc)",
     "    Checking rbitcoin-esplora v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-esplora)",
     "    Checking rbitcoin-node v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 00s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.34s"
    ],
    "note": ""
   },
   {
    "name": "doc",
    "ok": true,
-   "secs": 713,
+   "secs": 11,
    "lines": [
-    " Documenting rbitcoin-mempool v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-mempool)",
-    " Documenting rbitcoin-bench v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-bench)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11m 52s",
+    " Documenting rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.9.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.01s",
     "   Generated /var/cache/muse-build/target/ban-rpcs/doc/rbitcoin_bench/index.html and 16 other files"
    ],
    "note": ""
@@ -78,14 +78,14 @@
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 392,
+   "secs": 114,
    "lines": [
-    "5325 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "5327 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
-   "note": "5325 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": "5327 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
  "base": "ebc6e6787c9f790366d5d6e5a292ff718e6bbc8d",
- "behind": 0,
+ "behind": 3,
  "sandbox": true
 }
