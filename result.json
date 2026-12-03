@@ -5,12 +5,12 @@
   "fetch"
  ],
  "warn": [],
- "secs": 3,
+ "secs": 1,
  "stages": [
   {
    "name": "fetch",
    "ok": false,
-   "secs": 3,
+   "secs": 1,
    "lines": [
     "toolchain 1.99.1-x86_64-unknown-linux-gnu missing on the host: rustup toolchain install 1.99.1 --component rustfmt,clippy (as root, outside the sandbox)"
    ],
