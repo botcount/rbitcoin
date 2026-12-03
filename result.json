@@ -1,23 +1,23 @@
 {
- "sha": "19521c0c15adc1fb27c1fe837656565559aa9519",
+ "sha": "9663aaa12f210b57b3317394664ce70ef938b63a",
  "ok": false,
  "failed": [
   "fetch"
  ],
  "warn": [],
- "secs": 1,
+ "secs": 2,
  "stages": [
   {
    "name": "fetch",
    "ok": false,
-   "secs": 1,
+   "secs": 2,
    "lines": [
     "toolchain 1.99.1-x86_64-unknown-linux-gnu missing on the host: rustup toolchain install 1.99.1 --component rustfmt,clippy (as root, outside the sandbox)"
    ],
    "note": ""
   }
  ],
- "base": "022ea1c7433b0296143e56fac9f814cca53ac478",
- "behind": 25,
+ "base": "f22250864b9a9c99af0adeac62e729908f165c71",
+ "behind": 2,
  "sandbox": true
 }
