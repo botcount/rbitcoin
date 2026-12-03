@@ -1,0 +1,7 @@
+{
+  "id": "w-12022246-ban-rpcs",
+  "topic": "ban-rpcs",
+  "sha": "1385877c423027f6acb6d8f5a36df23e086c84cc",
+  "type": "ci-only-failure",
+  "question": "muse-ci fails at the fetch stage on this head because the 1.99.1 toolchain is missing on the CI host, before any code is built. The same head passes cargo check, clippy, and the net, ibd, rpc, and cli test suites locally. Can the 1.99.1 toolchain be installed on the muse-ci host so this round can run?"
+}
