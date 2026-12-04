@@ -1,1 +1,1 @@
-{"findings":[],"head":"a728b916c71588c7f955cef7469f8a6a2126fdf6","id":"r-1915-a728b91","pr":1915}
+{"findings":[{"file":"crates/rbitcoin-net/tests/tx_relay.rs","line":9267,"severity":"missing-test","text":"In reorg_before_commit_rechecks_finality_maturity_and_bip68, only the BIP68 height case uses ReorgAt::DuringSample; the non-final, immature-coinbase, and BIP68 time cases use BeforeSample only. The locked fallback in commit_rechecked is therefore untested for those rejections."}],"head":"730830a51cb23c09b54c8443722363f436596f4a","id":"r-2321-730830a","pr":2321}
