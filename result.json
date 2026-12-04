@@ -1,18 +1,14 @@
 {
  "sha": "0e61547cedfec8f7c841ee873891e0b1955d056b",
- "ok": false,
- "failed": [
-  "clippy -D warnings"
- ],
- "warn": [
-  "test"
- ],
- "secs": 37,
+ "ok": true,
+ "failed": [],
+ "warn": [],
+ "secs": 208,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 4,
+   "secs": 2,
    "lines": [],
    "note": "2 commit(s) on master~23, 23 files"
   },
@@ -55,19 +51,47 @@
   },
   {
    "name": "clippy -D warnings",
-   "ok": false,
-   "secs": 8,
+   "ok": true,
+   "secs": 19,
    "lines": [
-    "error: failed to run custom build command for `libmimalloc-sys2 v0.1.67`"
+    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-rpc v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-rpc)",
+    "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-esplora)",
+    "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-node)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.10s"
    ],
    "note": ""
   },
   {
-   "name": "test",
-   "ok": null,
-   "secs": 0,
-   "lines": [],
-   "note": "skipped: does not compile"
+   "name": "doc",
+   "ok": true,
+   "secs": 12,
+   "lines": [
+    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.12s",
+    "   Generated /var/cache/muse-build/target/ban-rpcs/doc/rbitcoin_bench/index.html and 16 other files"
+   ],
+   "note": ""
+  },
+  {
+   "name": "crap (cc of new/grown fns)",
+   "ok": true,
+   "secs": 1,
+   "lines": [
+    "near gate: setban cc=27 (was 0) @ crates/rbitcoin-rpc/src/methods/net.rs:276"
+   ],
+   "note": ""
+  },
+  {
+   "name": "cargo test --workspace",
+   "ok": true,
+   "secs": 142,
+   "lines": [
+    "5797 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   ],
+   "note": "5797 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
  "base": "55186e2626f24ad4330f6543c59e1437d2328433",
