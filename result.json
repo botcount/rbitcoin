@@ -1,21 +1,21 @@
 {
- "sha": "c84ee200c648fa155d156286ea78d208d87c2e38",
+ "sha": "d8e0a1aca2d39a58c2577e5378f313a257c7ecf9",
  "ok": true,
  "failed": [],
  "warn": [],
- "secs": 154,
+ "secs": 109,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
    "secs": 2,
    "lines": [],
-   "note": "2 commit(s) on master~23, 23 files"
+   "note": "3 commit(s) on master~23, 23 files"
   },
   {
    "name": "fmt",
    "ok": true,
-   "secs": 4,
+   "secs": 5,
    "lines": [],
    "note": ""
   },
@@ -29,7 +29,7 @@
   {
    "name": "qc scripts",
    "ok": true,
-   "secs": 20,
+   "secs": 21,
    "lines": [],
    "note": ""
   },
@@ -47,30 +47,23 @@
    "ok": true,
    "secs": 0,
    "lines": [],
-   "note": "2 commit(s) credit Muse"
+   "note": "3 commit(s) credit Muse (1 by the Claude fallback credit Claude)"
   },
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 14,
+   "secs": 0,
    "lines": [
-    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-sv2)",
-    "    Checking rbitcoin-rpc v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-rpc)",
-    "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-esplora)",
-    "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-node)",
-    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.00s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s"
    ],
    "note": ""
   },
   {
    "name": "doc",
    "ok": true,
-   "secs": 7,
+   "secs": 0,
    "lines": [
-    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.14s",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s",
     "   Generated /var/cache/muse-build/target/ban-rpcs/doc/rbitcoin_bench/index.html and 16 other files"
    ],
    "note": ""
@@ -87,7 +80,7 @@
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 105,
+   "secs": 80,
    "lines": [
     "5799 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
