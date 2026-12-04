@@ -1,16 +1,16 @@
 {
- "sha": "9c0914a75371a9c0a1b838477a2186cfd9548bb6",
+ "sha": "0e61547cedfec8f7c841ee873891e0b1955d056b",
  "ok": true,
  "failed": [],
  "warn": [],
- "secs": 181,
+ "secs": 179,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 2,
+   "secs": 3,
    "lines": [],
-   "note": "2 commit(s) on master~0, 23 files"
+   "note": "2 commit(s) on master~23, 23 files"
   },
   {
    "name": "fmt",
@@ -59,7 +59,7 @@
     "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-esplora)",
     "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.08s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.04s"
    ],
    "note": ""
   },
@@ -70,7 +70,7 @@
    "lines": [
     " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
     "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/ban-rpcs/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.50s",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.52s",
     "   Generated /var/cache/muse-build/target/ban-rpcs/doc/rbitcoin_bench/index.html and 16 other files"
    ],
    "note": ""
@@ -87,14 +87,14 @@
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 119,
+   "secs": 118,
    "lines": [
-    "5961 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "5797 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
-   "note": "5961 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": "5797 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
- "base": "c6459a795b4e3f4af35b7cb63bef39c0b6682ce7",
- "behind": 0,
+ "base": "55186e2626f24ad4330f6543c59e1437d2328433",
+ "behind": 23,
  "sandbox": true
 }
