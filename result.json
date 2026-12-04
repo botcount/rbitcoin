@@ -2,22 +2,75 @@
  "sha": "0e61547cedfec8f7c841ee873891e0b1955d056b",
  "ok": false,
  "failed": [
-  "fetch"
+  "clippy -D warnings"
  ],
- "warn": [],
- "secs": 1,
+ "warn": [
+  "test"
+ ],
+ "secs": 37,
  "stages": [
   {
    "name": "fetch",
-   "ok": false,
-   "secs": 1,
+   "ok": true,
+   "secs": 4,
+   "lines": [],
+   "note": "2 commit(s) on master~23, 23 files"
+  },
+  {
+   "name": "fmt",
+   "ok": true,
+   "secs": 4,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "metadata --locked",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "qc scripts",
+   "ok": true,
+   "secs": 20,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "changelog",
+   "ok": true,
+   "secs": 0,
    "lines": [
-    "toolchain 1.99.1-x86_64-unknown-linux-gnu missing on the host: rustup toolchain install 1.99.1 --component rustfmt,clippy (as root, outside the sandbox)"
+    "changelog.d/ban-rpcs.md"
    ],
    "note": ""
+  },
+  {
+   "name": "commit trailer",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "2 commit(s) credit Muse"
+  },
+  {
+   "name": "clippy -D warnings",
+   "ok": false,
+   "secs": 8,
+   "lines": [
+    "error: failed to run custom build command for `libmimalloc-sys2 v0.1.67`"
+   ],
+   "note": ""
+  },
+  {
+   "name": "test",
+   "ok": null,
+   "secs": 0,
+   "lines": [],
+   "note": "skipped: does not compile"
   }
  ],
  "base": "55186e2626f24ad4330f6543c59e1437d2328433",
- "behind": 0,
+ "behind": 23,
  "sandbox": true
 }
