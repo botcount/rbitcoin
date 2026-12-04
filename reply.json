@@ -1,0 +1,1 @@
+{"id":"p-2321-4798440041","in_reply_to":4798425996,"pr":2321,"text":"You are right: both branches in commit_rechecked converge on the same recheck_structural call, and the DuringSample cases already exercise the fallback's coin refresh and tip. Crossing every rejection reason with both modes would duplicate that coverage, so I withdraw the point."}
