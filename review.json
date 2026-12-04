@@ -1,1 +1,1 @@
-{"findings":[{"file":"crates/rbitcoin-electrum/src/server.rs","line":779,"severity":"missing-test","text":"In handle_client, the new Closed arm sets mempool_rx to None so the session stops polling the announce channel, but no test in the diff covers it. A test that drops the announce sender would pin that the session keeps answering client requests and does not spin or end."}],"head":"9841031be796edaf7912dd51abbecd536345957a","id":"r-2320-9841031","pr":2320}
+{"findings":[],"head":"a728b916c71588c7f955cef7469f8a6a2126fdf6","id":"r-1915-a728b91","pr":1915}
