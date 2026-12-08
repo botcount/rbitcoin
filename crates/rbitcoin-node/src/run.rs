@@ -914,6 +914,7 @@ pub async fn run_p2p(config: NodeConfig) -> Result<(), NodeError> {
     }
 
     let shutdown = node_shutdown(&node.hub.query);
+    spawn_alloc_purge(Arc::clone(&shutdown));
     let tor_ctl = shutdown
         .run_until_cancelled(crate::tor_control::TorControl::connect_if_configured(
             config.tor.control,
@@ -3613,6 +3614,30 @@ pub fn sh_tip_ready_gates(query: &Query) -> TipModeGates {
         tip_follow_ready: true,
         sh_tip_ready: ready,
     }
+}
+
+/// Decommit freed mimalloc pages every [`crate::alloc_purge::ALLOC_PURGE_EVERY`].
+///
+/// Catch-up and tip follow both run on this runtime. The collect is
+/// `spawn_blocking` so a sweep does not stall peer tasks.
+fn spawn_alloc_purge(shutdown: Arc<Shutdown>) {
+    tokio::spawn(async move {
+        let mut cadence = crate::alloc_purge::AllocPurgeCadence::from_now(
+            crate::alloc_purge::ALLOC_PURGE_EVERY,
+            Instant::now(),
+        );
+        loop {
+            tokio::select! {
+                biased;
+                _ = shutdown.cancelled() => break,
+                _ = tokio::time::sleep_until(tokio::time::Instant::from_std(cadence.deadline())) => {
+                    if cadence.due(Instant::now()) {
+                        let _ = tokio::task::spawn_blocking(crate::alloc_purge::collect_allocator).await;
+                    }
+                }
+            }
+        }
+    });
 }
 
 /// The node's shutdown: signals stop it, and so does a failed Class A write
