@@ -1400,6 +1400,10 @@ pub fn build_seal_publish(
     let fuse_bytes = fuse.fingerprint_bytes();
     fuse.write_to(&segment_fuse_path(dir, file_id))?;
     drop(fuse);
+    // The sidecar syncs ran before `.fuse8` existed. Sealed meta must not
+    // outlive the filter name.
+    let root = head_root(dir);
+    crate::file::fsync_parent_dir(&root).map_err(|e| StoreError::io(&root, e))?;
     rbitcoin_log::info!(
         "store: tx.head seal done file_id={file_id} count={count} fuse_keys_unique={unique_n} \
          fuse_bytes={fuse_bytes} duration_ms={}",

@@ -462,6 +462,32 @@ fn seal_publish_keeps_oa_when_meta_persist_fails() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Sealed meta is renamed after the seal returns. The last directory sync
+/// inside the seal must already see `.fuse8`, or a crash can keep the meta
+/// and lose the filter name.
+#[cfg(debug_assertions)]
+#[test]
+fn seal_syncs_the_directory_after_the_fuse_exists() {
+    let pairs: Vec<_> = (1..=16u64)
+        .map(|i| (fuse_key_from_mixed(&mixed(i)), i as u32))
+        .collect();
+    let mut fuse_at_last_sync = None;
+    for skip in 0.. {
+        let dir = tmp("seghead");
+        rbitcoin_store::io_handle::arm_fail_dir_sync_after(skip, 1);
+        let r = build_seal_publish(&dir, 0, 1, 16, pairs.clone());
+        rbitcoin_store::io_handle::disarm_thread_writes();
+        let fuse = segment_fuse_path(&dir, 0).is_file();
+        let _ = std::fs::remove_dir_all(&dir);
+        match r {
+            Ok(_) => break,
+            Err(StoreError::Io { .. }) => fuse_at_last_sync = Some(fuse),
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert_eq!(fuse_at_last_sync, Some(true));
+}
+
 /// A meta write that fails during seal publish must not put the unsealed
 /// table back. The next roll then records one unsealed non-tail, not two.
 #[test]
