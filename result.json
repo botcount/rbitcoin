@@ -1,0 +1,102 @@
+{
+ "sha": "77d8fb08c656daf4c902bebe70c1b661eadd40ba",
+ "ok": false,
+ "failed": [
+  "qc scripts"
+ ],
+ "warn": [],
+ "secs": 252,
+ "stages": [
+  {
+   "name": "fetch",
+   "ok": true,
+   "secs": 5,
+   "lines": [],
+   "note": "1 commit(s) on master~3, 7 files"
+  },
+  {
+   "name": "fmt",
+   "ok": true,
+   "secs": 5,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "metadata --locked",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "qc scripts",
+   "ok": false,
+   "secs": 25,
+   "lines": [
+    "[cargo deny] warning[license-not-encountered]: license was not encountered | /var/cache/private/muse-build/src/rpc-tx-version-unsigned/deny.toml:28:6 | warning[license-not-encountered]: license was not encountered | /var/cache/private/muse-build/src/rpc-tx-version-unsigned/deny.toml:20:6 | warning[license-not-encountered]: license was not encountered | /var/cache/private/muse-build/src/rpc-tx-version-unsigned/deny.toml:27:6"
+   ],
+   "note": ""
+  },
+  {
+   "name": "changelog",
+   "ok": true,
+   "secs": 0,
+   "lines": [
+    "changelog.d/rpc-tx-version-unsigned.md"
+   ],
+   "note": ""
+  },
+  {
+   "name": "commit trailer",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "1 commit(s) credit Muse"
+  },
+  {
+   "name": "clippy -D warnings",
+   "ok": true,
+   "secs": 36,
+   "lines": [
+    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-rpc v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-rpc)",
+    "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-esplora)",
+    "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-node)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.37s"
+   ],
+   "note": ""
+  },
+  {
+   "name": "doc",
+   "ok": true,
+   "secs": 14,
+   "lines": [
+    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/rpc-tx-version-unsigned/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.00s",
+    "   Generated /var/cache/muse-build/target/rpc-tx-version-unsigned/doc/rbitcoin_bench/index.html and 17 other files"
+   ],
+   "note": ""
+  },
+  {
+   "name": "crap (cc of new/grown fns)",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "cargo test --workspace",
+   "ok": true,
+   "secs": 159,
+   "lines": [
+    "6092 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   ],
+   "note": "6092 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+  }
+ ],
+ "base": "e4135f6c55adcc19b6efc77028a38b26bd4b868c",
+ "behind": 3,
+ "sandbox": true
+}
