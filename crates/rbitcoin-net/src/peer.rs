@@ -5705,10 +5705,57 @@ struct CollectedInv {
     tx_inv_hex: Option<String>,
 }
 
+/// Whether this session's tx announcements are classified at all: relay on
+/// (node-wide or the peer's `relay` permission) and not in IBD.
+fn tx_inv_relay(hub: &ChainHub, session: Option<&crate::peers::LivePeer>) -> bool {
+    (hub.mempool().is_some_and(|m| m.relay_enabled())
+        || session.is_some_and(|s| s.session_relay_perm()))
+        && !hub.in_ibd()
+}
+
+/// The txids of `items` whose `AlreadyHaveTx` answer needs the store: each
+/// once, from a peer without `wtxidrelay`, relayed, not a recent reject and
+/// not live or recently confirmed in the mempool. Reads no store, so it runs
+/// on the session task.
+fn txid_inv_store_lookups(
+    hub: &ChainHub,
+    session: Option<&crate::peers::LivePeer>,
+    items: &[Inventory],
+) -> Vec<bitcoin::Txid> {
+    let Some(mp) = hub.mempool() else {
+        return Vec::new();
+    };
+    if session.is_some_and(|s| s.wtxid_relay()) {
+        return Vec::new();
+    }
+    let mut seen: HashSet<bitcoin::Txid> = HashSet::new();
+    let mut relay: Option<bool> = None;
+    let mut lookups = Vec::new();
+    for item in items {
+        let (Inventory::Transaction(txid) | Inventory::WitnessTransaction(txid)) = item else {
+            continue;
+        };
+        if !seen.insert(*txid) {
+            continue;
+        }
+        if !*relay.get_or_insert_with(|| tx_inv_relay(hub, session)) {
+            return Vec::new();
+        }
+        if mp.try_recent_reject_txid(txid) || mp.try_contains_live(txid) {
+            continue;
+        }
+        lookups.push(*txid);
+    }
+    lookups
+}
+
+/// `confirmed` is the store's answer for the txids of
+/// `txid_inv_store_lookups`. A txid outside it counts as not confirmed.
 fn collect_inv_items(
     hub: &ChainHub,
     session: Option<&crate::peers::LivePeer>,
     items: &[Inventory],
+    confirmed: &HashSet<bitcoin::Txid>,
 ) -> CollectedInv {
     let mut blocks = Vec::new();
     let mut want = Vec::new();
@@ -5717,8 +5764,6 @@ fn collect_inv_items(
     let mut tx_inv_hex: Option<String> = None;
     let mut seen_txids: HashSet<bitcoin::Txid> = HashSet::new();
     let mut seen_wtxids: HashSet<bitcoin::Wtxid> = HashSet::new();
-    let relay_allowed = hub.mempool().is_some_and(|m| m.relay_enabled())
-        || session.is_some_and(|s| s.session_relay_perm());
     let mut relay: Option<bool> = None;
     let wtxid_peer_scan = std::cell::OnceCell::new();
     for item in items {
@@ -5738,7 +5783,7 @@ fn collect_inv_items(
                 if !seen_txids.insert(*txid) {
                     continue;
                 }
-                let do_relay = *relay.get_or_insert_with(|| relay_allowed && !hub.in_ibd());
+                let do_relay = *relay.get_or_insert_with(|| tx_inv_relay(hub, session));
                 if let Some(inv) = on_inv_txid(
                     hub,
                     session,
@@ -5746,6 +5791,7 @@ fn collect_inv_items(
                     txid,
                     &mut parent_capped,
                     &wtxid_peer_scan,
+                    |mp, txid| mp.try_contains_live(txid) || confirmed.contains(txid),
                 ) {
                     want.push(inv);
                     inv_tx_n = inv_tx_n.saturating_add(1);
@@ -5758,7 +5804,7 @@ fn collect_inv_items(
                 if !seen_wtxids.insert(*wtxid) {
                     continue;
                 }
-                let do_relay = *relay.get_or_insert_with(|| relay_allowed && !hub.in_ibd());
+                let do_relay = *relay.get_or_insert_with(|| tx_inv_relay(hub, session));
                 if let Some(inv) = on_inv_wtxid(hub, session, do_relay, wtxid, &mut parent_capped) {
                     want.push(inv);
                     inv_tx_n = inv_tx_n.saturating_add(1);
@@ -6005,7 +6051,18 @@ pub async fn on_inv(
         misbehaving(&mut follow.ban_score, session);
         return Ok(());
     }
-    let collected = collect_inv_items(hub, session, items);
+    let lookups = txid_inv_store_lookups(hub, session, items);
+    let confirmed = if lookups.is_empty() {
+        HashSet::new()
+    } else {
+        run_header_job(hub, move |hub| {
+            hub.mempool()
+                .map(|mp| mp.txids_confirmed_at_tip(&lookups))
+                .unwrap_or_default()
+        })
+        .await?
+    };
+    let collected = collect_inv_items(hub, session, items, &confirmed);
     if let Some(mp) = hub.mempool() {
         mp.note_inv_tx(collected.inv_tx_n);
         let gd_tx = collected
@@ -6068,6 +6125,9 @@ pub fn on_notfound(hub: &ChainHub, session: Option<&crate::peers::LivePeer>, ite
     mp.note_tx_not_found(s.id, hashes);
 }
 
+/// `have` answers Core `AlreadyHaveTx` by txid, recent rejects aside. The
+/// session task passes a check that reads no store; the store answers come
+/// from `MempoolHub::txids_confirmed_at_tip` on the blocking pool.
 #[doc(hidden)]
 pub fn on_inv_txid(
     hub: &ChainHub,
@@ -6076,6 +6136,7 @@ pub fn on_inv_txid(
     txid: &bitcoin::Txid,
     parent_capped: &mut bool,
     wtxid_peer_scan: &std::cell::OnceCell<bool>,
+    have: impl Fn(&crate::tx_relay::MempoolHub, &bitcoin::Txid) -> bool,
 ) -> Option<Inventory> {
     if !relay {
         return None;
@@ -6089,7 +6150,7 @@ pub fn on_inv_txid(
     }
     // Core `AlreadyHaveTx` does not ask the orphanage by txid: a parked
     // witness may not be the one announced.
-    if mp.try_contains(txid) && !asks_back_local_tx(mp, session, txid) {
+    if have(mp, txid) && !asks_back_local_tx(mp, session, txid) {
         return None;
     }
     if let Some(s) = session {

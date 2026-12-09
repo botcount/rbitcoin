@@ -9709,6 +9709,120 @@ async fn inv_repeat_filter_resets_per_message() {
     }
 }
 
+/// A txid `inv` from a peer without `wtxidrelay` reads the store for txids
+/// the mempool lacks: not for a recent reject, not for one in the
+/// recent-confirmed ring. A live node (a hub in an `Arc`) does that read on
+/// the blocking pool, never on a Tokio worker (`assert_not_reactor` panics
+/// there). The getdata keeps announcement order, which is the reverse of
+/// the byte order here, and skips the txids the node has or rejected.
+#[test]
+fn txid_inv_reads_the_store_off_the_reactor() {
+    use bitcoin::Txid;
+
+    let (_dir, hub) = relay_hub("txid-inv-off-reactor");
+    let mp = hub.mempool().unwrap();
+    let confirmed =
+        bitcoin::blockdata::constants::genesis_block(Network::Regtest).txdata[0].compute_txid();
+    let ring_tx = bitcoin::Transaction {
+        version: bitcoin::transaction::Version::TWO,
+        lock_time: bitcoin::absolute::LockTime::ZERO,
+        input: vec![],
+        output: vec![],
+    };
+    mp.note_recent_confirmed(std::slice::from_ref(&ring_tx));
+    let ring = ring_tx.compute_txid();
+    let rejected = Txid::from_byte_array([0x93; 32]);
+    mp.note_recent_reject_txid(rejected);
+    let first = Txid::from_byte_array([0x92; 32]);
+    let last = Txid::from_byte_array([0x91; 32]);
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    let peer = preferred_peer(&peers, 3);
+    assert!(!peer.wtxid_relay());
+    let hub = hub.into_arc();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("tokio-rt-worker")
+        .enable_all()
+        .build()
+        .unwrap();
+    let task_hub = Arc::clone(&hub);
+    let (want, lookups) = rt.block_on(async move {
+        tokio::spawn(async move {
+            let (out_tx, mut rx) = peer_out_channel();
+            let mut follow = PeerFollowState::new();
+            let _ = task_hub.query.store().sample_reset_tip_txid_lookups();
+            on_inv(
+                &task_hub,
+                &out_tx,
+                &mut follow,
+                Some(&peer),
+                &[
+                    Inventory::Transaction(first),
+                    Inventory::Transaction(rejected),
+                    Inventory::WitnessTransaction(confirmed),
+                    Inventory::Transaction(ring),
+                    Inventory::Transaction(last),
+                ],
+            )
+            .await
+            .unwrap();
+            let lookups = task_hub.query.store().sample_reset_tip_txid_lookups();
+            (sole_getdata(&mut rx), lookups)
+        })
+        .await
+        .expect("the txid inv must not read the store on a Tokio worker")
+    });
+    assert_eq!(
+        lookups, 3,
+        "one store lookup each for first, confirmed and last"
+    );
+    assert_eq!(
+        want,
+        vec![
+            Inventory::WitnessTransaction(first),
+            Inventory::WitnessTransaction(last),
+        ],
+        "announcement order, without the rejected, confirmed and ring txids"
+    );
+}
+
+/// A `wtxidrelay` peer's txid items are skipped without a store read; the
+/// same item from a peer without `wtxidrelay` takes one, unless relay is off.
+#[tokio::test]
+async fn txid_inv_store_lookups_skip_a_wtxidrelay_peer() {
+    let (_dir, hub) = relay_hub("txid-inv-lookup-wtxid-peer");
+    let confirmed =
+        bitcoin::blockdata::constants::genesis_block(Network::Regtest).txdata[0].compute_txid();
+    let items = [Inventory::Transaction(confirmed)];
+    // Separate hubs: a live `wtxidrelay` peer delays txid announcements.
+    let wtxid_peers = rbitcoin_net::peers::PeerHub::new();
+    let wtxid_peer = preferred_peer(&wtxid_peers, 4);
+    wtxid_peer.set_wtxid_relay();
+    let txid_peers = rbitcoin_net::peers::PeerHub::new();
+    let txid_peer = preferred_peer(&txid_peers, 5);
+    let (out_tx, mut rx) = peer_out_channel();
+    let mut follow = PeerFollowState::new();
+    let store = hub.query.store();
+
+    let _ = store.sample_reset_tip_txid_lookups();
+    on_inv(&hub, &out_tx, &mut follow, Some(&wtxid_peer), &items)
+        .await
+        .unwrap();
+    assert_eq!(store.sample_reset_tip_txid_lookups(), 0, "wtxidrelay peer");
+
+    on_inv(&hub, &out_tx, &mut follow, Some(&txid_peer), &items)
+        .await
+        .unwrap();
+    assert_eq!(store.sample_reset_tip_txid_lookups(), 1, "txid peer");
+    assert!(rx.try_recv().is_err(), "a confirmed txid is not asked");
+
+    hub.mempool().unwrap().set_relay_enabled(false);
+    on_inv(&hub, &out_tx, &mut follow, Some(&txid_peer), &items)
+        .await
+        .unwrap();
+    assert_eq!(store.sample_reset_tip_txid_lookups(), 0, "relay off");
+}
+
 /// Core `HaveTxFromPeer` / `MaybeAddOrphanResolutionCandidate`: repeat WTx INVs
 /// for a parked orphan from an existing announcer skip parent scanning, mempool
 /// write locks, and parent scheduling, while genuinely new announcers are still
