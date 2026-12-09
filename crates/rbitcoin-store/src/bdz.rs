@@ -1134,18 +1134,15 @@ impl PeelScratch {
     #[doc(hidden)]
     pub fn prepare(&mut self, m: usize, n: usize) {
         self.deg.clear();
-        self.deg
-            .reserve_exact(m.saturating_sub(self.deg.capacity()));
+        self.deg.reserve_exact(m);
         self.deg.resize(m, 0);
         self.xor_e.clear();
-        self.xor_e
-            .reserve_exact(m.saturating_sub(self.xor_e.capacity()));
+        self.xor_e.reserve_exact(m);
         self.xor_e.resize(m, 0);
         self.q.clear();
-        self.q.reserve_exact(m.saturating_sub(self.q.capacity()));
+        self.q.reserve_exact(m);
         self.order.clear();
-        self.order
-            .reserve_exact(n.saturating_sub(self.order.capacity()));
+        self.order.reserve_exact(n);
     }
 }
 

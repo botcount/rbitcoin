@@ -720,6 +720,11 @@ fn peel_scratch_prepare_pre_sizes_queue_for_m() {
     scratch.prepare(1_234, 1_000);
     assert_eq!(scratch.q.capacity(), 1_234);
     assert_eq!(scratch.order.capacity(), 1_000);
+    scratch.prepare(1_235, 1_001);
+    assert_eq!(scratch.deg.capacity(), 1_235);
+    assert_eq!(scratch.xor_e.capacity(), 1_235);
+    assert_eq!(scratch.q.capacity(), 1_235);
+    assert_eq!(scratch.order.capacity(), 1_001);
 }
 
 #[test]

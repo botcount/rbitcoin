@@ -340,3 +340,21 @@ fn write_to_matches_v2_header_plus_encode_body() {
     assert_eq!(on_disk, expected);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn write_to_refuses_mapped_fingerprints() {
+    let dir = tmp("fuse8-mapped-write");
+    let path = dir.join("seg.fuse8");
+    let other = dir.join("copy.fuse8");
+    SealedFuse8::build(&[1u64, 2, 3])
+        .unwrap()
+        .write_to(&path)
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let mapped = SealedFuse8::read_from(&path).unwrap();
+    assert!(mapped.write_to(&other).is_err());
+    assert!(mapped.write_to(&path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(SealedFuse8::read_from(&path).unwrap().contains(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}

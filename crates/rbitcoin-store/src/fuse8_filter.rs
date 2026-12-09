@@ -75,7 +75,11 @@ impl SealedFuse8 {
 
     /// Write current (v2) layout.
     pub fn write_to(&self, path: &Path) -> Result<(), StoreError> {
-        let fp = self.filter.fingerprints.as_slice();
+        // A mapped filter may be backed by `path`; File::create would truncate
+        // the fingerprints out from under the write.
+        let Fingerprints::Heap(fp) = &self.filter.fingerprints else {
+            return Err(StoreError::Rejected("fuse8 write needs heap fingerprints"));
+        };
         let body_len = (28usize + fp.len()) as u64;
         let mut hdr = [0u8; 44];
         hdr[0..4].copy_from_slice(MAGIC);
