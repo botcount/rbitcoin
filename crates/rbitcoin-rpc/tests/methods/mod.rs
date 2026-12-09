@@ -2913,7 +2913,7 @@ fn stale_block_v1_carries_size_fields() {
 /// `sum_header_work` instead of wrapping (or panicking in a debug build).
 #[test]
 fn corrupt_header_chainwork_saturates() {
-    let (ctx, _dir, _hub) = ctx_regtest_hub();
+    let (ctx, _dir, hub) = ctx_regtest_hub();
     let mined = dispatch(&ctx, "generate", vec![json!(3)]).unwrap();
     let (parent_fk, parent) = ctx.query.header_at_height(Height(1)).unwrap().unwrap();
     let mut bad = rbitcoin_store::HeaderRecord {
@@ -2934,6 +2934,10 @@ fn corrupt_header_chainwork_saturates() {
         .confirmed
         .set(&rbitcoin_store::ClassCWrite::for_test(), Height(2), bad_fk)
         .unwrap();
+    // Drop the cached prefix so the REST read refills it from the header
+    // body with the bad header confirmed: the fill's own adds must
+    // saturate too, not just the RPC-side sums.
+    hub.test_clear_chain_work_prefix();
     let start = mined[0].as_str().unwrap();
     let (status, body) = rest_text(&ctx, &format!("/rest/headers/2/{start}.json"), "");
     assert_eq!(status, axum::http::StatusCode::OK, "{body}");

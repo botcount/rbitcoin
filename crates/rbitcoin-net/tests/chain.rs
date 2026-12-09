@@ -3020,6 +3020,44 @@ fn chain_work_error_leaves_prefix_empty() {
     );
 }
 
+/// The prefix append in `ensure_chain_work_prefix` saturates the same way
+/// the first fill does: a confirmed header whose `bits` decode to a zero
+/// target carries all-ones work, and the running sum must not wrap (or
+/// panic in a debug build) when that header is appended.
+#[test]
+fn chain_work_prefix_append_saturates_past_a_corrupt_header() {
+    let (_dir, hub) = tmp_hub();
+    hub.ensure_genesis().unwrap();
+    let gen = hub.tip_hash().unwrap();
+    let b1 = mine(gen, 1_300_000_000, 1);
+    hub.accept_block(b1).unwrap();
+    let w1 = hub.chain_work().unwrap();
+    assert_eq!(hub.test_chain_work_prefix_len(), 2);
+    let (fk1, rec1) = hub.query.header_at_height(Height(1)).unwrap().unwrap();
+    let mut bad = rec1.clone();
+    bad.prev_fk = fk1;
+    bad.timestamp += 100;
+    bad.bits = 0;
+    bad.hash = rbitcoin_store::block_header_hash(
+        bad.version,
+        &rec1.hash,
+        &bad.merkle_root,
+        bad.timestamp,
+        0,
+        bad.nonce,
+    );
+    let bad_fk = hub.query.put_header(&bad).unwrap();
+    hub.query
+        .store()
+        .confirmed
+        .set(&rbitcoin_store::ClassCWrite::for_test(), Height(2), bad_fk)
+        .unwrap();
+    assert_eq!(hub.tip_height(), Some(2));
+    let saturated = Work::from_be_bytes([0xff; 32]);
+    assert_eq!(hub.work_through_height(2).unwrap(), saturated);
+    assert_eq!(hub.work_through_height(1).unwrap(), w1);
+}
+
 /// Shifted `nBits` must not still sum, so the three headers use different targets.
 #[test]
 fn chain_work_sums_distinct_header_bits() {

@@ -5544,7 +5544,8 @@ impl ChainHub {
             let w = self.header_work_at_height(h)?;
             let acc = match p.last() {
                 None => w,
-                Some(&prev) => prev + w,
+                Some(&prev) => crate::most_work::checked_add_work(prev, w)
+                    .unwrap_or(Work::from_be_bytes([0xff; 32])),
             };
             p.push(acc);
         }
@@ -5584,7 +5585,8 @@ impl ChainHub {
             let w = header_work_bits(nbits);
             let acc = match built.last() {
                 None => w,
-                Some(&prev) => prev + w,
+                Some(&prev) => crate::most_work::checked_add_work(prev, w)
+                    .unwrap_or(Work::from_be_bytes([0xff; 32])),
             };
             built.push(acc);
         }
