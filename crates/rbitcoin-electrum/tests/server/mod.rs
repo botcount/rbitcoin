@@ -652,6 +652,28 @@ fn block_headers_use_hex_until_protocol_1_6() {
     assert!(cur.get("hex").is_none(), "{cur}");
 }
 
+/// Checkpoint proofs are not served, so a non-zero `cp_height` is an error
+/// rather than a reply without `branch` and `root`. Zero keeps the plain reply.
+#[test]
+fn block_header_refuses_nonzero_cp_height() {
+    let (_dir, q) = tmp_store();
+    let params = ChainParams::regtest();
+    let cfg = ElectrumConfig::for_params("127.0.0.1:0".parse().unwrap(), &params);
+    let mut conn = ElectrumConn::new();
+    let mut call = |method: &str, args: Value| {
+        dispatch_with_join(method, &args, &q, &cfg, &params, None, &mut conn)
+    };
+    for (method, args) in [
+        ("blockchain.block.header", json!([0, 5])),
+        ("blockchain.block.headers", json!([0, 1, 5])),
+    ] {
+        let err = call(method, args).unwrap_err();
+        assert!(err.contains("cp_height"), "{method}: {err}");
+    }
+    let plain = call("blockchain.block.headers", json!([0, 1, 0])).unwrap();
+    assert_eq!(plain["count"], 0);
+}
+
 /// One line, one byte at a time. A `BufReader` can pull the next server line
 /// into its buffer and drop it, so a later read sees the wrong message.
 async fn read_exact_line(stream: &mut TcpStream) -> String {
