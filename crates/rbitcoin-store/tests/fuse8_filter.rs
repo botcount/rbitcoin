@@ -320,3 +320,23 @@ fn v2_geometry_reads_each_fixed_field() {
         Err(err) => panic!("{err}"),
     }
 }
+
+#[test]
+fn write_to_matches_v2_header_plus_encode_body() {
+    let dir = tmp("fuse8-exact");
+    let path = dir.join("exact.fuse8");
+    let keys: Vec<u64> = (1..=500u64)
+        .map(|i| i.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+        .collect();
+    let gate = SealedFuse8::build(&keys).unwrap();
+    gate.write_to(&path).unwrap();
+    let on_disk = std::fs::read(&path).unwrap();
+    let body = encode_body(&gate.filter);
+    let mut expected = Vec::with_capacity(16 + body.len());
+    expected.extend_from_slice(MAGIC);
+    expected.extend_from_slice(&VERSION_V2.to_le_bytes());
+    expected.extend_from_slice(&(body.len() as u64).to_le_bytes());
+    expected.extend_from_slice(&body);
+    assert_eq!(on_disk, expected);
+    let _ = std::fs::remove_dir_all(&dir);
+}
