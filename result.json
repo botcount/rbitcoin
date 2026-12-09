@@ -1,0 +1,102 @@
+{
+ "sha": "91c34aa25241091860a97a94ae805b6d2b42e8c9",
+ "ok": true,
+ "failed": [],
+ "warn": [
+  "commit trailer"
+ ],
+ "secs": 237,
+ "stages": [
+  {
+   "name": "fetch",
+   "ok": true,
+   "secs": 3,
+   "lines": [],
+   "note": "1 commit(s) on master~4, 4 files"
+  },
+  {
+   "name": "fmt",
+   "ok": true,
+   "secs": 5,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "metadata --locked",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "qc scripts",
+   "ok": true,
+   "secs": 24,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "changelog",
+   "ok": true,
+   "secs": 0,
+   "lines": [
+    "changelog.d/wrapped-chainwork.md"
+   ],
+   "note": ""
+  },
+  {
+   "name": "commit trailer",
+   "ok": null,
+   "secs": 0,
+   "lines": [
+    "91c34aa25: has a Claude co-author trailer; Muse commits credit Muse only"
+   ],
+   "note": "PR open: do not rewrite pushed commits; new commits need the trailer"
+  },
+  {
+   "name": "clippy -D warnings",
+   "ok": true,
+   "secs": 31,
+   "lines": [
+    "    Checking rbitcoin-ibd v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-ibd)",
+    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-esplora)",
+    "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-node)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 31.23s"
+   ],
+   "note": ""
+  },
+  {
+   "name": "doc",
+   "ok": true,
+   "secs": 13,
+   "lines": [
+    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.33s",
+    "   Generated /var/cache/muse-build/target/pr-2424/doc/rbitcoin_bench/index.html and 17 other files"
+   ],
+   "note": ""
+  },
+  {
+   "name": "crap (cc of new/grown fns)",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "cargo test --workspace",
+   "ok": true,
+   "secs": 152,
+   "lines": [
+    "6143 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   ],
+   "note": "6143 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+  }
+ ],
+ "base": "10a024b32b09be78a202058a3d879c03bd8c522a",
+ "behind": 4,
+ "sandbox": true
+}
