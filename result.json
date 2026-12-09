@@ -1,0 +1,96 @@
+{
+ "sha": "c447a74e989bc85394f2da7485d657ca8fa6c2e2",
+ "ok": true,
+ "failed": [],
+ "warn": [],
+ "secs": 245,
+ "stages": [
+  {
+   "name": "fetch",
+   "ok": true,
+   "secs": 3,
+   "lines": [],
+   "note": "0 commit(s) on master~7, 0 files"
+  },
+  {
+   "name": "fmt",
+   "ok": true,
+   "secs": 4,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "metadata --locked",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "qc scripts",
+   "ok": true,
+   "secs": 24,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "changelog",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "commit trailer",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "0 commit(s) credit Muse"
+  },
+  {
+   "name": "clippy -D warnings",
+   "ok": true,
+   "secs": 31,
+   "lines": [
+    "    Checking rbitcoin-ibd v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-ibd)",
+    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-esplora)",
+    "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-node)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.62s"
+   ],
+   "note": ""
+  },
+  {
+   "name": "doc",
+   "ok": true,
+   "secs": 15,
+   "lines": [
+    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2425/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.67s",
+    "   Generated /var/cache/muse-build/target/pr-2425/doc/rbitcoin_bench/index.html and 17 other files"
+   ],
+   "note": ""
+  },
+  {
+   "name": "crap (cc)",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "no touched crate"
+  },
+  {
+   "name": "cargo test --workspace",
+   "ok": true,
+   "secs": 160,
+   "lines": [
+    "6143 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   ],
+   "note": "6143 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+  }
+ ],
+ "base": "c447a74e989bc85394f2da7485d657ca8fa6c2e2",
+ "behind": 7,
+ "sandbox": true
+}
