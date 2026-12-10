@@ -1,6 +1,7 @@
 //! Tx table unit tests.
 mod bounds;
 mod head_bounds;
+mod open_pins;
 mod pin_stems;
 mod publish;
 mod spend_pins;
