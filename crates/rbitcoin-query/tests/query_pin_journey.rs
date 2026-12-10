@@ -599,7 +599,7 @@ fn legacy_window_skips_a_file_at_the_prune_height() {
 /// the fence. Height 10 is the fence. Neither is a disconnected copy.
 /// Garbage would fail that copy.
 #[test]
-fn legacy_window_skips_a_file_under_a_fence_above_the_tip() {
+fn legacy_window_skips_files_at_and_under_a_fence_above_the_tip() {
     let (dir, q) = temp_query("legacy-under-fence");
     let mut hashes = Vec::new();
     connect_range(&q, Fk::NULL, None, 9, b"legacy-under", &mut hashes);
