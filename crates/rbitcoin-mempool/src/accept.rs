@@ -610,6 +610,9 @@ pub struct PreparedAdmit {
     pub sibling_eviction: SiblingEviction,
     /// From [`PrepareOpts::tested`]. The plan after script sees them too.
     pub tested: Option<Arc<TestedMembers>>,
+    /// Tip height of the latest structural check. The commit stores it on
+    /// the graph entry, so the entry reports the tip its admit checked.
+    entry_height: u32,
 }
 
 impl PreparedAdmit {
@@ -620,6 +623,7 @@ impl PreparedAdmit {
         tx: &Transaction,
         tip: ChainTipCtx,
     ) -> Result<(), AcceptError> {
+        self.entry_height = tip.height;
         match check_mempool_structural(tx, &self.chain_coins, tip) {
             Ok(()) => {
                 self.trust_structural = None;
@@ -867,6 +871,14 @@ impl ActiveMempool {
         std::mem::take(&mut self.loaded_accept)
     }
 
+    /// Records loaded at open take the tip height at open, as Core's
+    /// `mempool.dat` load does. The store does not keep a height.
+    pub fn stamp_loaded_height(&mut self, height: u32) {
+        for e in self.graph.entries.values_mut() {
+            e.height = height;
+        }
+    }
+
     /// Evictions from a commit that returned `Err`. Empty after a success.
     pub fn take_failed_evictions(&mut self) -> Vec<Txid> {
         std::mem::take(&mut self.last_evicted)
@@ -1024,7 +1036,7 @@ impl ActiveMempool {
             store.abandon_live()?;
         }
         let loaded = store.load_live_txs()?;
-        let ingested = Self::ingest_loaded(loaded, |_| 0);
+        let ingested = Self::ingest_loaded(loaded, |_| (0, 0));
         store.set_live_count(ingested.graph.len() as u32);
         Ok(Self {
             store,
@@ -1197,9 +1209,10 @@ impl ActiveMempool {
         // the wrong slot.
         let loaded = self.store.load_live_txs()?;
         let live = loaded.len() as u32;
-        // The same entries in new slots: each keeps the sequence its insert took.
-        let live_seq = |txid: &Txid| self.graph.get(txid).map_or(0, |e| e.seq);
-        let mut ingested = Self::ingest_loaded(loaded, live_seq);
+        // The same entries in new slots: each keeps the sequence its insert
+        // took and its height.
+        let kept = |txid: &Txid| self.graph.get(txid).map_or((0, 0), |e| (e.seq, e.height));
+        let mut ingested = Self::ingest_loaded(loaded, kept);
         ingested
             .graph
             .set_cluster_limits(self.cluster_count_overlay, self.cluster_size_kvb_overlay);
@@ -1222,11 +1235,11 @@ impl ActiveMempool {
     }
 
     #[doc(hidden)]
-    /// `seq_of` gives each entry the sequence its insert took: 0 at open,
-    /// the live entry's own across a compact.
+    /// `kept` gives each entry the sequence its insert took and its height:
+    /// 0 at open, the live entry's own across a compact.
     pub fn ingest_loaded(
         loaded: Vec<crate::store::LiveTx>,
-        seq_of: impl Fn(&Txid) -> u64,
+        kept: impl Fn(&Txid) -> (u64, u32),
     ) -> IngestedLive {
         let mut graph = TxGraph::new();
         let mut bodies = std::collections::HashMap::new();
@@ -1240,6 +1253,7 @@ impl ActiveMempool {
                 trust_kept.insert(p.txid);
             }
             accept_secs.push((p.txid, p.wtxid, p.accept_secs));
+            let (seq, height) = kept(&p.txid);
             let tx = Arc::new(p.tx);
             let entry = TxEntry {
                 txid: p.txid,
@@ -1250,7 +1264,8 @@ impl ActiveMempool {
                 // [`ActiveMempool::recompute_missing_sigops`]. MAX never fits a block.
                 sigop_cost: p.sigop_cost.unwrap_or(u64::MAX),
                 slot: live.slot,
-                seq: seq_of(&p.txid),
+                seq,
+                height,
                 parents: BTreeSet::new(),
                 children: BTreeSet::new(),
             };
@@ -1563,6 +1578,7 @@ impl ActiveMempool {
             waive,
             sibling_eviction,
             tested,
+            entry_height: tip.height,
         };
         // Core checks the cluster limits in PreChecks and runs
         // `ReplacementChecks` right after it, both before scripts. A
@@ -1868,6 +1884,7 @@ impl ActiveMempool {
             sigop_cost: prep.sigop_cost,
             slot,
             seq: self.sequence.next(),
+            height: prep.entry_height,
             parents: BTreeSet::new(),
             children: BTreeSet::new(),
         };

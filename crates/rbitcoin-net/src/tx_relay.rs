@@ -1459,10 +1459,6 @@ pub struct RelayIndex {
     pub relay_seq: HashMap<Wtxid, u64>,
     /// Mock/wall seconds when each live wtxid was accepted.
     pub accept_at: HashMap<Wtxid, u64>,
-    /// Tip height when each live wtxid entered the pool (Core entry
-    /// `height`). Not persisted: a load stamps the tip at open, as Core's
-    /// `mempool.dat` load does. About 5 MiB at 100k txs beside `accept_at`.
-    pub accept_height: HashMap<Wtxid, u32>,
     /// Accept generation for `p2p_tx_privacy` (skip pre-handshake txs).
     pub accept_gen: HashMap<Wtxid, u64>,
     /// Accept-time order for expiry: `(accept_at, wtxid) → txid`, one row per
@@ -2234,6 +2230,7 @@ impl MempoolHub {
             let mut g = hub.lock_write();
             g.set_node_clock(Arc::clone(&hub.mock_now));
             g.recompute_missing_sigops(&QueryUtxoProvider::new(&hub.query));
+            g.stamp_loaded_height(hub.query.tip_height().map_or(0, |h| h.0));
             g.take_loaded_accept_times()
         };
         // Stored accept times feed expiry and `getmempoolentry.time`. A loaded
@@ -2412,7 +2409,6 @@ impl MempoolHub {
     #[doc(hidden)]
     pub fn insert_relay_maps(&self, txid: Txid, wtxid: Wtxid, seq: u64, at: u64) {
         let gen = self.next_accept_gen.fetch_add(1, Ordering::Relaxed);
-        let height = self.query.tip_height().map_or(0, |h| h.0);
         let mut ix = self.relay_index.lock().unwrap();
         let ix = &mut *ix;
         if let Some(prev_w) = ix.wtxid_by_txid.insert(txid, wtxid) {
@@ -2422,7 +2418,6 @@ impl MempoolHub {
         }
         ix.relay_seq.insert(wtxid, seq);
         ix.accept_at.insert(wtxid, at);
-        ix.accept_height.insert(wtxid, height);
         ix.accept_gen.insert(wtxid, gen);
         ix.expiry_order.insert((at, wtxid), txid);
         self.min_live_accept_at.fetch_min(at, Ordering::Relaxed);
@@ -2438,7 +2433,6 @@ impl MempoolHub {
             };
             ix.relay_seq.remove(&w);
             let at = ix.accept_at.remove(&w);
-            ix.accept_height.remove(&w);
             ix.accept_gen.remove(&w);
             if let Some(at) = at {
                 ix.expiry_order.remove(&(at, w));
@@ -2710,11 +2704,10 @@ impl MempoolHub {
         ix.accept_at.get(w).copied()
     }
 
-    /// Entry height for `getmempoolentry.height` (tip height at accept).
+    /// Entry height for `getmempoolentry.height`: the tip the admit's
+    /// commit checked, stored on the graph entry under the write lock.
     pub fn accept_height_txid(&self, txid: &Txid) -> Option<u32> {
-        let ix = self.relay_index.lock().unwrap();
-        let w = ix.wtxid_by_txid.get(txid)?;
-        ix.accept_height.get(w).copied()
+        self.lock_read().graph.get(txid).map(|e| e.height)
     }
 
     /// Drop live txs (and in-mempool descendants) older than `-mempoolexpiry`.

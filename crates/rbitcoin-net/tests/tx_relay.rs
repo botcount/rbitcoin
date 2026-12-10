@@ -311,6 +311,13 @@ fn reopen_keeps_accept_time_and_expiry() {
         Some(t0),
         "accept time must survive a restart"
     );
+    let tip = q.tip_height().expect("pad tip").0;
+    assert!(tip > 0);
+    assert_eq!(
+        hub2.accept_height_txid(&tid),
+        Some(tip),
+        "a loaded tx takes the tip at open"
+    );
     // Core gives a loaded tx a fresh entry sequence. A new peer starts at
     // last_inv_sequence 1, so it cannot getdata the tx before an INV.
     assert!(
@@ -529,6 +536,7 @@ fn tip_script_pres_skips_only_matching_wtxid() {
             sigop_cost: 0,
             slot: 0,
             seq: 0,
+            height: 0,
             parents: BTreeSet::new(),
             children: BTreeSet::new(),
         },
@@ -581,6 +589,7 @@ fn tip_script_pres_leaves_a_legacy_tx_on_connect() {
             sigop_cost: 0,
             slot: 0,
             seq: 0,
+            height: 0,
             parents: BTreeSet::new(),
             children: BTreeSet::new(),
         },
