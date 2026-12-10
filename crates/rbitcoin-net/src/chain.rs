@@ -1588,7 +1588,7 @@ impl ChainHub {
         let one = self.tip_header().map(|h| h.work()).unwrap_or(zero);
         let mut window = zero;
         for _ in 0..144 {
-            window = std::cmp::min(window + one, tip_work);
+            window = std::cmp::min(crate::most_work::saturating_add_work(window, one), tip_work);
         }
         let near = tip_work - window;
         match self.min_chain_work_floor() {
@@ -4099,7 +4099,7 @@ impl ChainHub {
                     "invariant: no chain work at fork height {fork_height}"
                 ))
             })?;
-        Ok(base + branch)
+        Ok(crate::most_work::saturating_add_work(base, branch))
     }
 
     #[doc(hidden)]
@@ -5518,6 +5518,12 @@ impl ChainHub {
             .unwrap_or_else(|| Work::from_be_bytes([0u8; 32]));
         if start == 0 {
             return Ok(end);
+        }
+        // A saturated prefix lost the sum, so a difference of two is not range work.
+        if end == Work::from_be_bytes([0xff; 32]) {
+            return Err(NetError::store(rbitcoin_store::StoreError::Corrupt(
+                "saturated chain work",
+            )));
         }
         let base = p
             .get((start - 1) as usize)
