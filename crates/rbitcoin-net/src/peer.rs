@@ -5705,65 +5705,99 @@ struct CollectedInv {
     tx_inv_hex: Option<String>,
 }
 
-/// A txid item is classified with Core `AlreadyHaveTx` by txid, which reads
-/// the store (Class A at tip) for a txid the mempool lacks. A `wtxidrelay`
-/// peer's txid items are skipped inside the job without a read.
-fn inv_reads_store(
-    hub: &ChainHub,
-    session: Option<&crate::peers::LivePeer>,
-    items: &[Inventory],
-) -> bool {
-    if !items.iter().any(|item| {
-        matches!(
-            item,
-            Inventory::Transaction(_) | Inventory::WitnessTransaction(_)
-        )
-    }) {
-        return false;
-    }
-    // The gate `collect_inv_items` applies to its tx items: relay on
-    // (node-wide or the peer's `relay` permission) and not in IBD.
+/// The gate `collect_inv_items` applies to the tx items of one message:
+/// relay on (node-wide or the peer's `relay` permission) and not in IBD.
+/// Read once per message, so the choice of where the message is classified
+/// and the classification itself see the same answer.
+fn inv_tx_gate(hub: &ChainHub, session: Option<&crate::peers::LivePeer>) -> bool {
     let relay_allowed = hub.mempool().is_some_and(|m| m.relay_enabled())
         || session.is_some_and(|s| s.session_relay_perm());
     relay_allowed && !hub.in_ibd()
 }
 
-/// [`collect_inv_items`] on the blocking pool when the message can read the
-/// store and the hub and the session are shared (a live node), else on the
-/// caller. The session applies the result in message order after the join.
-/// The job holds no decode permit: the session applies no later frame before
-/// it returns, so each session has at most one job in flight.
+/// A txid item is classified with Core `AlreadyHaveTx` by txid, which reads
+/// the store (Class A at tip) for a txid the mempool lacks. A `wtxidrelay`
+/// peer's txid items are skipped inside the job without a read.
+fn inv_reads_store(relay: bool, items: &[Inventory]) -> bool {
+    relay
+        && items.iter().any(|item| {
+            matches!(
+                item,
+                Inventory::Transaction(_) | Inventory::WitnessTransaction(_)
+            )
+        })
+}
+
+/// [`collect_inv_items`] with the tx gate read once. A message that can read
+/// the store is classified off the Tokio worker: on the blocking pool when
+/// the hub and the session are shared (a live node), else on a scoped thread
+/// the caller joins (a hub without [`ChainHub::into_arc`] is not a live
+/// node). A session no longer in its peer table is closing, and its txid
+/// items are not classified. The session applies the result in message
+/// order after the join. The job holds no decode permit: the session applies
+/// no later frame before it returns, so each session has at most one job in
+/// flight.
 async fn collect_inv_items_job(
     hub: &ChainHub,
     session: Option<&crate::peers::LivePeer>,
     items: &[Inventory],
 ) -> Result<CollectedInv, NetError> {
-    if !inv_reads_store(hub, session, items) {
-        return Ok(collect_inv_items(hub, session, items));
+    let relay = inv_tx_gate(hub, session);
+    hub.run_after_inv_gate();
+    let gate = InvTxGate {
+        relay,
+        classify_txids: true,
+    };
+    if !inv_reads_store(relay, items) {
+        return Ok(collect_inv_items(hub, session, items, gate));
     }
     let Some(owned_hub) = hub.shared_arc() else {
-        return Ok(collect_inv_items(hub, session, items));
+        return std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _region = crate::reactor::BlockingRegion::enter();
+                    collect_inv_items(hub, session, items, gate)
+                })
+                .join()
+        })
+        .map_err(|_| NetError::Protocol("txid inv job join failed"));
     };
     let owned_session = match session {
         None => None,
         Some(s) => match s.peer_hub().and_then(|peers| peers.get(s.id)) {
             Some(owned) => Some(owned),
-            None => return Ok(collect_inv_items(hub, session, items)),
+            None => {
+                let gate = InvTxGate {
+                    relay,
+                    classify_txids: false,
+                };
+                return Ok(collect_inv_items(hub, session, items, gate));
+            }
         },
     };
     let items = items.to_vec();
     tokio::task::spawn_blocking(move || {
         let _region = crate::reactor::BlockingRegion::enter();
-        collect_inv_items(&owned_hub, owned_session.as_deref(), &items)
+        collect_inv_items(&owned_hub, owned_session.as_deref(), &items, gate)
     })
     .await
     .map_err(|_| NetError::Protocol("txid inv job join failed"))
+}
+
+/// The tx gate of one `inv` message, read by [`inv_tx_gate`].
+#[derive(Clone, Copy)]
+struct InvTxGate {
+    relay: bool,
+    /// False only where the message runs on the caller and its txid items
+    /// would read the store there.
+    classify_txids: bool,
 }
 
 fn collect_inv_items(
     hub: &ChainHub,
     session: Option<&crate::peers::LivePeer>,
     items: &[Inventory],
+    gate: InvTxGate,
 ) -> CollectedInv {
     let mut blocks = Vec::new();
     let mut want = Vec::new();
@@ -5772,9 +5806,6 @@ fn collect_inv_items(
     let mut tx_inv_hex: Option<String> = None;
     let mut seen_txids: HashSet<bitcoin::Txid> = HashSet::new();
     let mut seen_wtxids: HashSet<bitcoin::Wtxid> = HashSet::new();
-    let relay_allowed = hub.mempool().is_some_and(|m| m.relay_enabled())
-        || session.is_some_and(|s| s.session_relay_perm());
-    let mut relay: Option<bool> = None;
     let wtxid_peer_scan = std::cell::OnceCell::new();
     for item in items {
         match item {
@@ -5793,7 +5824,7 @@ fn collect_inv_items(
                 if !seen_txids.insert(*txid) {
                     continue;
                 }
-                let do_relay = *relay.get_or_insert_with(|| relay_allowed && !hub.in_ibd());
+                let do_relay = gate.relay && gate.classify_txids;
                 if let Some(inv) = on_inv_txid(
                     hub,
                     session,
@@ -5813,7 +5844,7 @@ fn collect_inv_items(
                 if !seen_wtxids.insert(*wtxid) {
                     continue;
                 }
-                let do_relay = *relay.get_or_insert_with(|| relay_allowed && !hub.in_ibd());
+                let do_relay = gate.relay;
                 if let Some(inv) = on_inv_wtxid(hub, session, do_relay, wtxid, &mut parent_capped) {
                     want.push(inv);
                     inv_tx_n = inv_tx_n.saturating_add(1);

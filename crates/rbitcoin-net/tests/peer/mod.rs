@@ -9838,8 +9838,9 @@ async fn hold_header_permits() -> tokio::sync::OwnedSemaphorePermit {
 /// ring, so only a store read at the decision finds it (Core `AlreadyHaveTx`
 /// reads the coins view by txid at that point). The peer has the `relay`
 /// permission, so its announcements are classified though relay is off. The
-/// block connects while the header-decode permits are held, after the inv
-/// was read.
+/// block connects right after the message's first store read: a
+/// classification that read the store for the confirming tx before it looked
+/// at the live graph would find it in neither and ask for it.
 #[tokio::test]
 async fn txid_inv_skips_a_tx_that_confirms_while_relay_is_off() {
     use bitcoin::{Amount, OutPoint, Sequence, Transaction, TxIn, TxOut, Txid, Witness};
@@ -9883,39 +9884,161 @@ async fn txid_inv_skips_a_tx_that_confirms_while_relay_is_off() {
     let peer = preferred_peer(&peers, 6);
     assert!(!peer.wtxid_relay());
     let hub = hub.into_arc();
-
-    let held = hold_header_permits().await;
-    let task_hub = Arc::clone(&hub);
-    let (out_tx, mut rx) = peer_out_channel();
-    let inv = tokio::spawn(async move {
-        let mut follow = PeerFollowState::new();
-        on_inv(
-            &task_hub,
-            &out_tx,
-            &mut follow,
-            Some(&peer),
-            &[
-                Inventory::Transaction(unknown),
-                Inventory::Transaction(confirming),
-            ],
-        )
-        .await
-        .unwrap();
-    });
-    tokio::task::yield_now().await;
     let connect_hub = Arc::clone(&hub);
-    std::thread::spawn(move || connect_hub.accept_block(block))
-        .join()
-        .unwrap()
-        .expect("block with the mempool tx");
+    let (connected_tx, connected_rx) = std::sync::mpsc::channel();
+    hub.mempool().unwrap().set_after_tip_txid_read(move || {
+        let connected = std::thread::spawn(move || connect_hub.accept_block(block))
+            .join()
+            .unwrap();
+        connected_tx.send(connected.is_ok()).unwrap();
+    });
+
+    let (out_tx, mut rx) = peer_out_channel();
+    let mut follow = PeerFollowState::new();
+    on_inv(
+        &hub,
+        &out_tx,
+        &mut follow,
+        Some(&peer),
+        &[
+            Inventory::Transaction(confirming),
+            Inventory::Transaction(unknown),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(
+        connected_rx.try_recv().unwrap(),
+        "block with the mempool tx connects during the classification"
+    );
     assert!(!hub.mempool().unwrap().contains(&confirming));
-    drop(held);
-    inv.await.unwrap();
     assert_eq!(
         sole_getdata(&mut rx),
         vec![Inventory::WitnessTransaction(unknown)],
         "the confirmed tx is not asked"
     );
+}
+
+/// A runtime whose workers carry the name `assert_not_reactor` checks.
+fn rt_worker_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("tokio-rt-worker")
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+/// `on_inv` for one txid on a Tokio worker. `Err` when the task panicked.
+fn txid_inv_on_worker(
+    hub: Arc<ChainHub>,
+    peer: Arc<rbitcoin_net::peers::LivePeer>,
+    txid: bitcoin::Txid,
+) -> Result<Vec<Inventory>, tokio::task::JoinError> {
+    rt_worker_runtime().block_on(async move {
+        tokio::spawn(async move {
+            let (out_tx, mut rx) = peer_out_channel();
+            let mut follow = PeerFollowState::new();
+            on_inv(
+                &hub,
+                &out_tx,
+                &mut follow,
+                Some(&peer),
+                &[Inventory::Transaction(txid)],
+            )
+            .await
+            .unwrap();
+            let mut want = Vec::new();
+            while let Ok(queued) = rx.try_recv() {
+                if let NetworkMessage::GetData(items) = queued.expect_msg() {
+                    want.extend(items);
+                }
+            }
+            want
+        })
+        .await
+    })
+}
+
+/// The tx gate of an `inv` is read once. Relay that turns on after that
+/// read (`sync_tx_relay`, or the IBD latch) does not get the message
+/// classified on the Tokio worker: it follows the gate it was read with, and
+/// the next message sees relay on.
+#[test]
+fn txid_inv_relay_turning_on_after_the_gate_read_stays_off_the_worker() {
+    let (_dir, hub) = relay_hub("txid-inv-gate-flip");
+    let mp = Arc::clone(hub.mempool().unwrap());
+    mp.set_relay_enabled(false);
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    let peer = preferred_peer(&peers, 8);
+    assert!(!peer.wtxid_relay());
+    let hub = hub.into_arc();
+    let flip = Arc::clone(&mp);
+    hub.set_after_inv_gate(move || flip.set_relay_enabled(true));
+    let first = bitcoin::Txid::from_byte_array([0x96; 32]);
+    let want = txid_inv_on_worker(Arc::clone(&hub), Arc::clone(&peer), first)
+        .expect("the txid inv is not classified on a Tokio worker");
+    assert!(mp.relay_enabled(), "the hook ran");
+    assert!(
+        want.is_empty(),
+        "classified with the gate read before the flip"
+    );
+    let second = bitcoin::Txid::from_byte_array([0x97; 32]);
+    let want = txid_inv_on_worker(hub, peer, second).unwrap();
+    assert_eq!(want, vec![Inventory::WitnessTransaction(second)]);
+}
+
+/// A session that left its peer table while its `inv` was read is closing:
+/// its txid items are not classified, and nothing reads the store on the
+/// Tokio worker for them.
+#[test]
+fn txid_inv_from_an_unregistered_session_stays_off_the_worker() {
+    let (_dir, hub) = relay_hub("txid-inv-unregistered");
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    let peer = preferred_peer(&peers, 9);
+    peers.unregister(peer.id);
+    assert!(peers.get(peer.id).is_none());
+    let hub = hub.into_arc();
+    let _ = hub.query.store().sample_reset_tip_txid_lookups();
+    let txid = bitcoin::Txid::from_byte_array([0x98; 32]);
+    let want = txid_inv_on_worker(Arc::clone(&hub), peer, txid)
+        .expect("the txid inv is not classified on a Tokio worker");
+    assert!(want.is_empty());
+    assert_eq!(hub.query.store().sample_reset_tip_txid_lookups(), 0);
+}
+
+/// A hub that is not shared ([`ChainHub::into_arc`] was not called) still
+/// classifies a txid `inv` off the Tokio worker, on a thread the session
+/// joins, with the same answer.
+#[test]
+fn txid_inv_on_an_unshared_hub_is_classified_off_the_worker() {
+    let (_dir, hub) = relay_hub("txid-inv-unshared");
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    let peer = preferred_peer(&peers, 10);
+    let txid = bitcoin::Txid::from_byte_array([0x99; 32]);
+    let rt = rt_worker_runtime();
+    let want = rt.block_on(async {
+        tokio::spawn(async move {
+            let (out_tx, mut rx) = peer_out_channel();
+            let mut follow = PeerFollowState::new();
+            let _ = hub.query.store().sample_reset_tip_txid_lookups();
+            on_inv(
+                &hub,
+                &out_tx,
+                &mut follow,
+                Some(&peer),
+                &[Inventory::Transaction(txid)],
+            )
+            .await
+            .unwrap();
+            assert!(hub.shared_arc().is_none());
+            assert_eq!(hub.query.store().sample_reset_tip_txid_lookups(), 1);
+            sole_getdata(&mut rx)
+        })
+        .await
+        .expect("the txid inv is not classified on a Tokio worker")
+    });
+    assert_eq!(want, vec![Inventory::WitnessTransaction(txid)]);
 }
 
 /// The store reads of a txid `inv` do not wait for a header-decode permit,

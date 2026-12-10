@@ -5,5 +5,7 @@ Fixed
   on the peer session task. An `inv` with a txid item is now classified as
   one job per message on the blocking pool, without a decode permit, and the
   store is read at the decision, so a tx that confirms meanwhile is not
-  asked for. Announcement order, dedupe, relay and punishments are
+  asked for. The relay and IBD gate is read once per message, so relay
+  turning on mid-message cannot move the store reads back onto the worker.
+  Announcement order, dedupe, relay and punishments are
   unchanged.
