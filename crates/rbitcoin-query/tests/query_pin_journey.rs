@@ -557,6 +557,85 @@ fn seqsigwit_pin_migrates_past_a_legacy_directory() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn plant_garbage_bin(q: &Query, height: u32) {
+    let path = q
+        .store()
+        .path()
+        .join(format!("seqsigwit.window/{height}.bin"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"not-a-legacy-window").unwrap();
+}
+
+fn reopen_after_flush(dir: &rbitcoin_query::testutil::TempDir, q: Query) -> Result<Query, QueryError> {
+    let tip = q.tip_height().unwrap().0;
+    q.store().sync_spend_durable(tip).unwrap();
+    q.flush_for_shutdown().unwrap();
+    drop(q);
+    Query::open_or_create_tiny(dir.path())
+}
+
+/// Height 4 is the prune fence, not above it. The revalidate window stays
+/// above genesis. Copying that garbage file would fail open.
+#[test]
+fn legacy_window_skips_a_file_at_the_prune_height() {
+    let (dir, q) = temp_query("legacy-at-prune");
+    let mut hashes = Vec::new();
+    connect_range(&q, Fk::NULL, None, 9, b"legacy-fence", &mut hashes);
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    q.persist_pruneheight(4).unwrap();
+    plant_garbage_bin(&q, 4);
+    let q = reopen_after_flush(&dir, q).expect("a file at the fence is not copied");
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    assert_eq!(q.pruneheight(), Some(Height(4)));
+    assert!(!q.store().path().join("seqsigwit.window").exists());
+    assert!(!q.store().path().join("seqsigwit.keep/4.ssw").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The fence sits above the tip. Height 9 is above the tip and not above
+/// the fence, so it is not a disconnected copy. Garbage would fail that copy.
+#[test]
+fn legacy_window_skips_a_file_under_a_fence_above_the_tip() {
+    let (dir, q) = temp_query("legacy-under-fence");
+    let mut hashes = Vec::new();
+    connect_range(&q, Fk::NULL, None, 9, b"legacy-under", &mut hashes);
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    q.persist_pruneheight(10).unwrap();
+    plant_garbage_bin(&q, 9);
+    let q = reopen_after_flush(&dir, q).expect("a fenced height above the tip is not copied");
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    assert_eq!(q.pruneheight(), Some(Height(10)));
+    assert!(!q.store().path().join("seqsigwit.window").exists());
+    assert!(!q.store().path().join("seqsigwit.keep/9.ssw").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A disconnected file strictly above the prune fence is copied. The chain
+/// is tall enough that open revalidates above genesis.
+#[test]
+fn legacy_window_copies_a_file_above_the_tip_and_the_fence() {
+    let (dir, q) = temp_query("legacy-above-fence");
+    let witness: &[u8] = b"above-fence";
+    let mut hashes = Vec::new();
+    connect_range(&q, Fk::NULL, None, 9, witness, &mut hashes);
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    let bin = q.store().path().join("seqsigwit.window/8.bin");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(&bin, legacy_bin(&q, 8)).unwrap();
+    q.set_prune_seqsigwit(true).unwrap();
+    std::fs::remove_file(q.store().path().join("seqsigwit.keep/8.ssw")).unwrap();
+    q.disconnect_tip().unwrap();
+    assert_eq!(q.tip_height(), Some(Height(7)));
+    // Disconnect drops the in-memory fence. The sidecar is what open reads.
+    q.persist_pruneheight(1).unwrap();
+    let q = reopen_after_flush(&dir, q).expect("open copies a file above the fence");
+    assert_eq!(q.tip_height(), Some(Height(7)));
+    assert_eq!(q.pruneheight(), Some(Height(1)));
+    assert!(q.store().path().join("seqsigwit.keep/8.ssw").is_file());
+    assert!(!q.store().path().join("seqsigwit.window").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Planting a keep file for a height that is not confirmed is an error.
 /// A zero hash would make every later read miss.
 #[test]
