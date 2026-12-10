@@ -3081,6 +3081,47 @@ fn chain_work_sums_distinct_header_bits() {
     assert_eq!(hub.chain_work().unwrap(), sum);
 }
 
+/// A confirmed header whose `bits` decode to a zero target carries all-ones
+/// work. Both prefix builders saturate there: the append past a warm prefix
+/// and the cold fill from `header.body`.
+#[test]
+fn chain_work_prefix_saturates_on_zero_target_bits() {
+    let (_dir, hub) = tmp_hub();
+    hub.ensure_genesis().unwrap();
+    let mut prev = hub.tip_hash().unwrap();
+    for h in 1..=3 {
+        let b = mine(prev, 1_300_000_000 + 100 * h, h);
+        hub.accept_block(b.clone()).unwrap();
+        prev = b.block_hash();
+    }
+    assert!(hub.chain_work().is_ok());
+    let (parent_fk, parent) = hub.query.header_at_height(Height(1)).unwrap().unwrap();
+    let mut bad = rbitcoin_store::HeaderRecord {
+        prev_fk: parent_fk,
+        bits: 0,
+        ..parent.clone()
+    };
+    bad.hash = rbitcoin_store::block_header_hash(
+        bad.version,
+        &parent.hash,
+        &bad.merkle_root,
+        bad.timestamp,
+        bad.bits,
+        bad.nonce,
+    );
+    let bad_fk = hub.query.put_header(&bad).unwrap();
+    hub.query
+        .store()
+        .confirmed
+        .set(&rbitcoin_store::ClassCWrite::for_test(), Height(2), bad_fk)
+        .unwrap();
+    let saturated = Work::from_be_bytes([0xff; 32]);
+    hub.chain_work_prefix.write().unwrap().truncate(2);
+    assert_eq!(hub.chain_work().unwrap(), saturated, "append");
+    hub.test_clear_chain_work_prefix();
+    assert_eq!(hub.chain_work().unwrap(), saturated, "cold fill");
+}
+
 /// Multi-peer concurrent accept of the same tip block: exactly one Accepted,
 /// rest AlreadyHave; single tip height; no orphan Class C outside tip body.
 #[test]

@@ -5544,7 +5544,7 @@ impl ChainHub {
             let w = self.header_work_at_height(h)?;
             let acc = match p.last() {
                 None => w,
-                Some(&prev) => prev + w,
+                Some(&prev) => crate::most_work::saturating_add_work(prev, w),
             };
             p.push(acc);
         }
@@ -5584,7 +5584,7 @@ impl ChainHub {
             let w = header_work_bits(nbits);
             let acc = match built.last() {
                 None => w,
-                Some(&prev) => prev + w,
+                Some(&prev) => crate::most_work::saturating_add_work(prev, w),
             };
             built.push(acc);
         }
