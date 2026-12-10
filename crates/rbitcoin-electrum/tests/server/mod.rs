@@ -652,26 +652,37 @@ fn block_headers_use_hex_until_protocol_1_6() {
     assert!(cur.get("hex").is_none(), "{cur}");
 }
 
-/// Checkpoint proofs are not served, so a non-zero `cp_height` is an error
-/// rather than a reply without `branch` and `root`. Zero keeps the plain reply.
+/// `cp_height` 0 answers exactly as an omitted `cp_height` on a chain with
+/// headers; a non-zero one is refused (`param_type_edges_and_subscribe_cap`).
 #[test]
-fn block_header_refuses_nonzero_cp_height() {
+fn block_header_zero_cp_height_matches_omitted() {
+    use rbitcoin_consensus::Milestone;
+    use rbitcoin_query::accept_and_connect_block;
+
     let (_dir, q) = tmp_store();
     let params = ChainParams::regtest();
+    let genesis = bitcoin::blockdata::constants::genesis_block(bitcoin::Network::Regtest);
+    accept_and_connect_block(&q, &params, Height::GENESIS, &genesis, Milestone::NONE).unwrap();
+    let _ = rbitcoin_query::pad_empty_from(
+        &q,
+        &params,
+        genesis.block_hash(),
+        genesis.header.time,
+        1,
+        3,
+        0,
+    );
     let cfg = ElectrumConfig::for_params("127.0.0.1:0".parse().unwrap(), &params);
     let mut conn = ElectrumConn::new();
     let mut call = |method: &str, args: Value| {
-        dispatch_with_join(method, &args, &q, &cfg, &params, None, &mut conn)
+        dispatch_with_join(method, &args, &q, &cfg, &params, None, &mut conn).unwrap()
     };
-    for (method, args) in [
-        ("blockchain.block.header", json!([0, 5])),
-        ("blockchain.block.headers", json!([0, 1, 5])),
-    ] {
-        let err = call(method, args).unwrap_err();
-        assert!(err.contains("cp_height"), "{method}: {err}");
-    }
-    let plain = call("blockchain.block.headers", json!([0, 1, 0])).unwrap();
-    assert_eq!(plain["count"], 0);
+    let header = call("blockchain.block.header", json!([2]));
+    assert_eq!(header.as_str().map(str::len), Some(160), "{header}");
+    assert_eq!(call("blockchain.block.header", json!([2, 0])), header);
+    let headers = call("blockchain.block.headers", json!([1, 3]));
+    assert_eq!(headers["count"], 3, "{headers}");
+    assert_eq!(call("blockchain.block.headers", json!([1, 3, 0])), headers);
 }
 
 /// One line, one byte at a time. A `BufReader` can pull the next server line
@@ -3962,6 +3973,13 @@ async fn param_type_edges_and_subscribe_cap() {
         ("blockchain.block.header", json!([]), "expected number"),
         ("blockchain.block.header", json!([true]), "expected number"),
         ("blockchain.block.headers", json!([]), "expected number"),
+        ("blockchain.block.header", json!([0, 5]), "cp_height"),
+        ("blockchain.block.headers", json!([0, 1, 5]), "cp_height"),
+        (
+            "blockchain.block.header",
+            json!([0, true]),
+            "expected number",
+        ),
         (
             "blockchain.scripthash.get_history",
             json!([]),
