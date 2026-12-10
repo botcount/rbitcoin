@@ -2230,6 +2230,7 @@ impl MempoolHub {
             let mut g = hub.lock_write();
             g.set_node_clock(Arc::clone(&hub.mock_now));
             g.recompute_missing_sigops(&QueryUtxoProvider::new(&hub.query));
+            g.stamp_loaded_height(hub.query.tip_height().map_or(0, |h| h.0));
             g.take_loaded_accept_times()
         };
         // Stored accept times feed expiry and `getmempoolentry.time`. A loaded
@@ -2701,6 +2702,12 @@ impl MempoolHub {
         let ix = self.relay_index.lock().unwrap();
         let w = ix.wtxid_by_txid.get(txid)?;
         ix.accept_at.get(w).copied()
+    }
+
+    /// Entry height for `getmempoolentry.height`: the tip the admit's
+    /// commit checked, stored on the graph entry under the write lock.
+    pub fn accept_height_txid(&self, txid: &Txid) -> Option<u32> {
+        self.lock_read().graph.get(txid).map(|e| e.height)
     }
 
     /// Drop live txs (and in-mempool descendants) older than `-mempoolexpiry`.
@@ -4454,6 +4461,7 @@ impl MempoolHub {
                 for id in &parent.replaced_trust {
                     g.trust_kept.insert(*id);
                 }
+                g.kept_heights.extend(&parent.replaced_heights);
                 gone.extend(g.remove_txid_tree(&parent.txid, Removal::Undo));
                 g.forget_admits(std::slice::from_ref(parent));
             }
@@ -4497,6 +4505,9 @@ impl MempoolHub {
             let mut g = self.lock_write();
             for id in accepted.iter().flat_map(|r| r.replaced_trust.iter()) {
                 g.trust_kept.insert(*id);
+            }
+            for r in accepted {
+                g.kept_heights.extend(&r.replaced_heights);
             }
             for r in accepted.iter().rev() {
                 gone.extend(g.remove_txid_tree(&r.txid, Removal::Undo));
@@ -4706,8 +4717,10 @@ impl MempoolHub {
     }
 
     /// A failed re-admit keeps the trust mark when the tx is still in the pool.
+    /// Its kept height goes either way.
     fn drop_trust_unless_live(&self, id: &Txid) {
         let mut g = self.lock_write();
+        g.kept_heights.remove(id);
         if !g.graph.contains(id) {
             g.trust_kept.remove(id);
         }
@@ -8108,6 +8121,7 @@ impl MempoolHub {
             replaced_scripthashes: Vec::new(),
             replaced_txs: Vec::new(),
             replaced_accept_secs: Default::default(),
+            replaced_heights: Default::default(),
             replaced_trust: Vec::new(),
             evicted: Vec::new(),
         })

@@ -9330,6 +9330,63 @@ fn sendraw_of_a_member_answers_after_the_failed_package() {
         .contains(&parent.compute_txid()));
 }
 
+/// Core stamps an entry's height under the lock that admits it. A block
+/// that connects after `submitpackage` commits the parent, and before the
+/// package indexes it, does not move the parent's height; in that window
+/// the entry already reports it.
+#[test]
+fn entry_height_is_the_commit_tip_across_a_block() {
+    let (ctx, _dir, _hub) = ctx_from_mature_pad(300_000_000);
+    let (addr, _) = p2wpkh_regtest();
+    let (parent_hex, parent) =
+        mature_coinbase_spend_hex(&ctx, generated_coinbase_value(&ctx, 1) - 1_000);
+    let child = child_of(&parent, 2_000);
+    let child_hex = rbitcoin_primitives::hex_encode(bitcoin::consensus::encode::serialize(&child));
+    let pid = json!(hash_hex_display(&parent.compute_txid().to_byte_array()));
+    let cid = json!(hash_hex_display(&child.compute_txid().to_byte_array()));
+    let admitted_at = dispatch(&ctx, "getblockcount", vec![]).unwrap();
+    let ctx = Arc::new(ctx);
+    let mp = Arc::clone(ctx.mempool.as_ref().unwrap());
+    mp.pause_after_tentative_commit
+        .store(true, Ordering::Release);
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async move {
+            let ctx_op = Arc::clone(&ctx);
+            let op = tokio::spawn(async move {
+                let params = vec![json!([parent_hex, child_hex])];
+                dispatch_tip_connect(&ctx_op, "submitpackage", RpcParams::positional(params)).await
+            });
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !mp.contains(&parent.compute_txid())
+                || !mp.tentative_commit_parked.load(Ordering::Acquire)
+            {
+                assert!(Instant::now() < deadline, "submitpackage did not park");
+                tokio::task::yield_now().await;
+            }
+            let entry = dispatch(&ctx, "getmempoolentry", vec![pid.clone()]).unwrap();
+            assert_eq!(entry["height"], admitted_at, "committed, not yet indexed");
+            let empty = RpcParams::positional(vec![json!(addr), json!([])]);
+            dispatch_tip_connect(&ctx, "generateblock", empty)
+                .await
+                .unwrap();
+            let now = dispatch(&ctx, "getblockcount", vec![]).unwrap();
+            assert_eq!(now, admitted_at.as_u64().unwrap() + 1);
+            mp.pause_after_tentative_commit
+                .store(false, Ordering::Release);
+            op.await
+                .expect("join submitpackage")
+                .expect("the package is accepted");
+            for (id, height) in [(pid, admitted_at.clone()), (cid, now)] {
+                let entry = dispatch(&ctx, "getmempoolentry", vec![id]).unwrap();
+                assert_eq!(entry["height"], height, "the tip its own commit saw");
+            }
+        });
+}
+
 /// A package that fails takes back its parent and every spender of it. A
 /// `sendrawtransaction` of a spender that lands while the parent is held
 /// answers after the package: here the parent comes back from the extra
