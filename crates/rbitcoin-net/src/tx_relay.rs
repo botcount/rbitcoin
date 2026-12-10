@@ -787,6 +787,30 @@ pub fn package_full_slot(in_rest: bool, slot_err: bool) -> bool {
     in_rest && slot_err
 }
 
+/// A refused package admit. `member` is the tx whose own admit failed; a
+/// refusal of the package as a whole names none.
+#[derive(Debug)]
+pub struct PackageReject {
+    pub member: Option<Txid>,
+    pub error: AcceptError,
+}
+
+impl PackageReject {
+    fn member(txid: Txid, error: AcceptError) -> Self {
+        Self {
+            member: Some(txid),
+            error,
+        }
+    }
+
+    fn whole(error: AcceptError) -> Self {
+        Self {
+            member: None,
+            error,
+        }
+    }
+}
+
 /// Core `package_msg` for a failed package evaluation, for the reasons Core
 /// names bare. Its TRUC and package-RBF reasons carry detail this layer does
 /// not build, so they stay `transaction failed`.
@@ -5715,7 +5739,7 @@ impl MempoolHub {
     pub async fn accept_package_async(
         self: &Arc<Self>,
         txs: Vec<Transaction>,
-    ) -> Result<Vec<AcceptResult>, AcceptError> {
+    ) -> Result<Vec<AcceptResult>, PackageReject> {
         let hub = Arc::clone(self);
         crate::reactor::spawn_with_store_budget(async move {
             let _lane = hub.api_lane().await;
@@ -5738,7 +5762,7 @@ impl MempoolHub {
         self: &Arc<Self>,
         txs: Vec<Transaction>,
         admit: Tentative,
-    ) -> Result<Vec<AcceptResult>, AcceptError> {
+    ) -> Result<Vec<AcceptResult>, PackageReject> {
         let hub = Arc::clone(self);
         let txs_shape = txs.clone();
         let member_min = crate::reactor::off_pool_budgeted(move || {
@@ -5754,7 +5778,8 @@ impl MempoolHub {
             };
             Ok::<_, AcceptError>(member_min)
         })
-        .await?;
+        .await
+        .map_err(PackageReject::whole)?;
         let t0 = Instant::now();
         let mut stages = rbitcoin_mempool::AcceptStageUs::default();
         let mut lock_us = 0u64;
@@ -5782,12 +5807,13 @@ impl MempoolHub {
                     let stages_f = stages;
                     let lock_f = lock_us;
                     self.abandon_package_async(accepted).await;
-                    return crate::reactor::off_pool(move || {
+                    let e = crate::reactor::off_pool(move || {
                         let us = t0.elapsed().as_micros() as u64;
                         hub.meter_accept_stages(lock_f, stages_f);
-                        Err(hub.note_accept_failure(us, e))
+                        hub.note_accept_failure(us, e)
                     })
                     .await;
+                    return Err(PackageReject::member(id, e));
                 }
             };
             let hub = Arc::clone(self);
@@ -5827,12 +5853,13 @@ impl MempoolHub {
                     crate::reactor::off_pool(move || hub.publish_fee_floor()).await;
                     self.abandon_package_async(accepted).await;
                     let hub = Arc::clone(self);
-                    return crate::reactor::off_pool(move || {
+                    let e = crate::reactor::off_pool(move || {
                         let us = t0.elapsed().as_micros() as u64;
                         hub.meter_accept_stages(lock_f, stages_f);
-                        Err(hub.note_accept_failure(us, e))
+                        hub.note_accept_failure(us, e)
                     })
                     .await;
+                    return Err(PackageReject::member(id, e));
                 }
             }
         }
@@ -5848,7 +5875,7 @@ impl MempoolHub {
                 self.abandon_package_async(accepted).await;
                 let hub = Arc::clone(self);
                 crate::reactor::off_pool(move || hub.publish_fee_floor()).await;
-                Err(e)
+                Err(PackageReject::whole(e))
             }
             Ok(ids) => {
                 for id in ids {
@@ -7992,7 +8019,10 @@ impl MempoolHub {
         if package_eval && rest.len() >= 2 {
             // `accept_package_async` kicks. This path trims once more below,
             // so use the admit that does not kick and kick after that trim.
-            let admitted = self.admit_package_work(rest.clone(), admit).await;
+            let admitted = self
+                .admit_package_work(rest.clone(), admit)
+                .await
+                .map_err(|r| r.error);
             reason = Self::note_package_eval(&txs, &rest, &mut out, admitted);
         }
         let hub = Arc::clone(self);

@@ -443,6 +443,10 @@ A refused tx's error message carries the reason `sendrawtransaction` gives (`min
 A malformed request is still 1.
 The `-27` test needs the tx index, as RPC's does.
 `broadcast_package` wraps `accept_package` (Electrum **1.6**; P2P BIP331 still Q-48).
+Without `verbose`, it answers the 1.6 dictionary: `{"success": true}`, or `{"success": false, "errors": [{"txid", "error"}]}` for a refused package.
+A refusal names the member whose own admit failed, and every member when the package fails as a whole.
+A malformed request, an over-size package, and a node with no mempool are still JSON-RPC errors.
+With `verbose`, a refusal is still the daemon error, and the accepted result is keyed by txid with `allowed`, not Core's `submitpackage` object.
 
 ### transaction.testmempoolaccept
 
