@@ -528,6 +528,30 @@ async fn jsonrpc_http_body_matches_core_line() {
     assert_eq!(st, 204);
     assert!(raw.is_empty(), "{}", String::from_utf8_lossy(&raw));
 
+    // A malformed 2.0 request without an id is not a notification.
+    let missing = "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32600,\"message\":\"Missing method\"},\"id\":null}";
+    let params = "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"params must be array or object\"},\"id\":null}";
+    for (body, expect) in [
+        (&br#"{"jsonrpc":"2.0","params":[]}"#[..], missing),
+        (br#"{"jsonrpc":"2.0","method":1}"#, missing),
+        (
+            br#"{"jsonrpc":"2.0","method":"getblockcount","params":1}"#,
+            params,
+        ),
+    ] {
+        let (st, _, raw) = exchange_rpc(addr, auth, body).await;
+        assert_eq!(st, 200, "{}", String::from_utf8_lossy(&raw));
+        assert_json_line(&raw, &format!("{expect}\n"));
+    }
+    let (st, _, raw) = exchange_rpc(
+        addr,
+        auth,
+        br#"[{"jsonrpc":"2.0","method":"getblockcount"},{"jsonrpc":"2.0","params":[]}]"#,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_json_line(&raw, &format!("[{missing}]\n"));
+
     handle.shutdown().await;
 }
 
@@ -2485,6 +2509,7 @@ async fn received_tip_wait_preserves_batch_errors_and_notifications() {
         {"jsonrpc":"2.0", "method":"getblockcount", "params":{"unknown":true}, "id":1},
         {"jsonrpc":"2.0", "method":"getbestblockhash", "id":2},
         {"jsonrpc":"2.0", "method":"getblockcount"},
+        {"jsonrpc":"2.0", "method":"getblockcount", "params":1},
         {"jsonrpc":"2.0", "method":"uptime", "id":3}
     ]);
     let read = tokio::spawn(rpc_post(
@@ -2500,12 +2525,14 @@ async fn received_tip_wait_preserves_batch_errors_and_notifications() {
         .await
         .unwrap();
     let reply: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(reply.as_array().unwrap().len(), 3);
+    assert_eq!(reply.as_array().unwrap().len(), 4);
     assert_eq!(reply[0]["error"]["code"], -8);
     assert_eq!(reply[1]["id"], 2);
     assert_eq!(reply[1]["error"]["code"], -1);
-    assert_eq!(reply[2]["id"], 3);
-    assert!(reply[2]["result"].is_number());
+    assert_eq!(reply[2]["id"], serde_json::Value::Null);
+    assert_eq!(reply[2]["error"]["code"], -32602);
+    assert_eq!(reply[3]["id"], 3);
+    assert!(reply[3]["result"].is_number());
 }
 
 #[tokio::test]

@@ -1387,7 +1387,11 @@ async fn park_received_tip(
         Ok(env) => env,
         Err(out) => return Ok(HttpWaitPrep::Reply(out)),
     };
-    if let Err(err) = parse_params(req).and_then(|params| params.reject_unknown(&[])) {
+    let params = match parse_params(req) {
+        Ok(p) => p,
+        Err(err) => return Ok(HttpWaitPrep::Reply(invalid_request_reply(&env, err))),
+    };
+    if let Err(err) = params.reject_unknown(&[]) {
         return Ok(HttpWaitPrep::Reply(error_reply(&env, err)));
     }
     let ctx = &state.ctx;
@@ -1685,6 +1689,13 @@ fn error_reply(env: &Envelope, error: serde_json::Value) -> OneOut {
     if env.notification {
         return OneOut::Notification;
     }
+    invalid_request_reply(env, error)
+}
+
+/// Error reply for a request whose `method` or `params` failed to parse.
+/// Only a valid 2.0 request without an id is a notification, so a malformed
+/// one is still answered, with `id: null` when it has none (as in Core).
+fn invalid_request_reply(env: &Envelope, error: serde_json::Value) -> OneOut {
     let id = env.id.clone();
     OneOut::Reply(match env.ver {
         JsonRpcVer::V2 => reply_v2(id.unwrap_or(serde_json::Value::Null), None, Some(error)),
@@ -1724,7 +1735,7 @@ async fn exec_one_async(
     };
     let params = match parse_params(req) {
         Ok(p) => p,
-        Err(err) => return error_reply(&env, err),
+        Err(err) => return invalid_request_reply(&env, err),
     };
     let params_s = req
         .get("params")
@@ -1837,7 +1848,7 @@ pub fn exec_one(ctx: &RpcContext, req: &serde_json::Value) -> OneOut {
     let method = match req.get("method").and_then(|m| m.as_str()) {
         Some(m) => m,
         None => {
-            return error_reply(
+            return invalid_request_reply(
                 &env,
                 serde_json::json!({ "code": -32600, "message": "Missing method" }),
             );
@@ -1845,7 +1856,7 @@ pub fn exec_one(ctx: &RpcContext, req: &serde_json::Value) -> OneOut {
     };
     let params = match parse_params(req) {
         Ok(p) => p,
-        Err(err) => return error_reply(&env, err),
+        Err(err) => return invalid_request_reply(&env, err),
     };
     if method == "getblocktemplate" && !crate::methods::http_wait_satisfied() {
         rbitcoin_log::info!("ThreadRPCServer method=getblocktemplate");
