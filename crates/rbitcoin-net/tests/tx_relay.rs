@@ -7245,7 +7245,7 @@ fn api_admits_wait_on_their_script_lane() {
                 .map(|r| r.unwrap().map(|_| ())),
             tokio::time::timeout(Duration::from_secs(10), package)
                 .await
-                .map(|r| r.unwrap().map(|_| ())),
+                .map(|r| r.unwrap().map(|_| ()).map_err(|r| r.error)),
             tokio::time::timeout(Duration::from_secs(10), member)
                 .await
                 .map(|r| r.unwrap().map(|_| ())),
