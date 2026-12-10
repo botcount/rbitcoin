@@ -83,6 +83,9 @@ fn repair_refuses_when_only_the_body_count_is_long() {
     assert_eq!(t.txids.count(), 1);
     assert_eq!(t.create_loc.count(), 1);
     let stems = stems_of(&t);
+    // The create was not pruned, so seqsigwit.loc still has two rows.
+    // true drops that count. false would reject `||` replaced with `&&`
+    // through the locator, and this assert would stay green.
     match class_a_skew_assert_aligned(&stems, true).unwrap_err() {
         StoreError::Corrupt(msg) => {
             assert_eq!(
