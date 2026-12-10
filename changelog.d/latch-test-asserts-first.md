@@ -1,4 +1,4 @@
-Changed
+Fixed
 
 - **The Class A in-flight latch test asserts the held sync succeeds.**
   `class_a_sync_in_flight_does_not_pass_a_latched_failure` accepted a first

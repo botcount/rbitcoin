@@ -1458,16 +1458,20 @@ fn class_a_sync_in_flight_does_not_pass_a_latched_failure() {
     let (entered, in_seal) = std::sync::mpsc::channel();
     let (a_ok, b_ok, b_done) = std::thread::scope(|sc| {
         let a = sc.spawn(|| {
-            // A holds the latch and has not walked the files yet. Its walk
+            // A holds the latch and has not walked the files yet. It stamps
+            // the start of its held sync here, before the walk, so B's wait
+            // is measured from the stamp and covers the whole hold. Its walk
             // takes the one skip on the first file, so only B's sync fails.
             rbitcoin_store::testutil::set_before_class_a_seal(Some(Box::new(move |_| {
+                let start = Instant::now();
                 rbitcoin_store::io_handle::arm_fail_sync_after(first, 1, 1);
-                entered.send(()).unwrap();
+                entered.send(start).unwrap();
             })));
             s.txs.sync_class_a_data().is_ok()
         });
-        in_seal.recv().unwrap();
-        let start = Instant::now();
+        let start = in_seal
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the held sync never reached its seal");
         let b_ok = s.txs.sync_class_a_data().is_ok();
         (a.join().unwrap(), b_ok, start.elapsed())
     });
