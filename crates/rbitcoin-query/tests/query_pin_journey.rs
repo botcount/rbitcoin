@@ -566,7 +566,10 @@ fn plant_garbage_bin(q: &Query, height: u32) {
     std::fs::write(&path, b"not-a-legacy-window").unwrap();
 }
 
-fn reopen_after_flush(dir: &rbitcoin_query::testutil::TempDir, q: Query) -> Result<Query, QueryError> {
+fn reopen_after_flush(
+    dir: &rbitcoin_query::testutil::TempDir,
+    q: Query,
+) -> Result<Query, QueryError> {
     let tip = q.tip_height().unwrap().0;
     q.store().sync_spend_durable(tip).unwrap();
     q.flush_for_shutdown().unwrap();
@@ -593,7 +596,8 @@ fn legacy_window_skips_a_file_at_the_prune_height() {
 }
 
 /// The fence sits above the tip. Height 9 is above the tip and not above
-/// the fence, so it is not a disconnected copy. Garbage would fail that copy.
+/// the fence. Height 10 is the fence. Neither is a disconnected copy.
+/// Garbage would fail that copy.
 #[test]
 fn legacy_window_skips_a_file_under_a_fence_above_the_tip() {
     let (dir, q) = temp_query("legacy-under-fence");
@@ -602,11 +606,13 @@ fn legacy_window_skips_a_file_under_a_fence_above_the_tip() {
     assert_eq!(q.tip_height(), Some(Height(8)));
     q.persist_pruneheight(10).unwrap();
     plant_garbage_bin(&q, 9);
+    plant_garbage_bin(&q, 10);
     let q = reopen_after_flush(&dir, q).expect("a fenced height above the tip is not copied");
     assert_eq!(q.tip_height(), Some(Height(8)));
     assert_eq!(q.pruneheight(), Some(Height(10)));
     assert!(!q.store().path().join("seqsigwit.window").exists());
     assert!(!q.store().path().join("seqsigwit.keep/9.ssw").exists());
+    assert!(!q.store().path().join("seqsigwit.keep/10.ssw").exists());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -626,7 +632,7 @@ fn legacy_window_copies_a_file_above_the_tip_and_the_fence() {
     std::fs::remove_file(q.store().path().join("seqsigwit.keep/8.ssw")).unwrap();
     q.disconnect_tip().unwrap();
     assert_eq!(q.tip_height(), Some(Height(7)));
-    // Disconnect drops the in-memory fence. The sidecar is what open reads.
+    // The in-memory fence is unset. The sidecar is what open reads.
     q.persist_pruneheight(1).unwrap();
     let q = reopen_after_flush(&dir, q).expect("open copies a file above the fence");
     assert_eq!(q.tip_height(), Some(Height(7)));
