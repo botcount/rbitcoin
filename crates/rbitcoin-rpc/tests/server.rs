@@ -357,6 +357,25 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
             "id": null,
         })
     );
+    // A 1.x request keeps the busy reply even with bad params.
+    let legacy = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":1}"#;
+    let response = rpc_post(
+        State(state.clone()),
+        axum::extract::Request::new(Body::from(legacy.as_slice())),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .expect("legacy body");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).expect("json"),
+        serde_json::json!({
+            "result": null,
+            "error": {"code": -32603, "message": "gettxoutsetinfo already running"},
+            "id": 1,
+        })
+    );
     let body = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":[]}"#;
     let response = tokio::time::timeout(
         std::time::Duration::from_secs(2),
