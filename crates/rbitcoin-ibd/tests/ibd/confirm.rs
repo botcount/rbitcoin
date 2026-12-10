@@ -4059,3 +4059,29 @@ fn write_batch_is_stale_on_height_or_epoch() {
         "tip+1 claimed before clear is stale"
     );
 }
+
+/// The confirm write hands a finished batch to [`DropThread`] and moves on.
+/// Every value is freed on the other thread, and all of them are gone once
+/// the handle is dropped.
+#[test]
+fn a_handed_over_value_is_freed_on_the_drop_thread() {
+    use rbitcoin_ibd::ibd::confirm::DropThread;
+    use std::sync::mpsc;
+    use std::thread::{self, ThreadId};
+
+    struct Tell(mpsc::Sender<ThreadId>);
+    impl Drop for Tell {
+        fn drop(&mut self) {
+            let _ = self.0.send(thread::current().id());
+        }
+    }
+    let (tx, rx) = mpsc::channel();
+    let freed = DropThread::spawn();
+    for _ in 0..3 {
+        freed.free(Tell(tx.clone()));
+    }
+    drop(freed);
+    let on: Vec<ThreadId> = rx.try_iter().collect();
+    assert_eq!(on.len(), 3);
+    assert!(on.iter().all(|id| *id != thread::current().id()));
+}
