@@ -449,6 +449,51 @@ fn block_queue_promote_wave_keeps_resolved_drops_raw() {
     assert!(q.block_queue_resolved(8).is_none());
 }
 
+fn empty_resolved_wire() -> rbitcoin_query::ResolvedWire {
+    use bitcoin::block::{Header, Version};
+    use bitcoin::hashes::Hash;
+    use bitcoin::{Block, BlockHash, CompactTarget, TxMerkleNode};
+    use rbitcoin_query::ResolvedWire;
+    use std::sync::Arc;
+
+    let block = Block {
+        header: Header {
+            version: Version::ONE,
+            prev_blockhash: BlockHash::from_byte_array([0; 32]),
+            merkle_root: TxMerkleNode::from_byte_array([0; 32]),
+            time: 1,
+            bits: CompactTarget::from_consensus(0x207fffff),
+            nonce: 0,
+        },
+        txdata: vec![],
+    };
+    ResolvedWire::new(Arc::new(block), Arc::from(Vec::new()))
+}
+
+/// Dropping from a height keeps the decoded body below it.
+#[test]
+fn block_queue_drop_from_keeps_the_lower_height() {
+    let (_dir, q) = temp_query();
+    let wire = empty_resolved_wire();
+    q.block_queue_promote_wave(vec![(6, wire.clone(), 64), (8, wire, 64)])
+        .unwrap();
+    q.block_queue_drop_resolved_from(8);
+    assert!(q.block_queue_resolved(6).is_some());
+    assert!(q.block_queue_resolved(8).is_none());
+}
+
+/// Dequeue above a height keeps the decoded body at and below it.
+#[test]
+fn block_queue_dequeue_above_keeps_the_height_at_the_bound() {
+    let (_dir, q) = temp_query();
+    let wire = empty_resolved_wire();
+    q.block_queue_promote_wave(vec![(6, wire.clone(), 64), (8, wire, 64)])
+        .unwrap();
+    q.block_queue_dequeue_above(7).unwrap();
+    assert!(q.block_queue_resolved(6).is_some());
+    assert!(q.block_queue_resolved(8).is_none());
+}
+
 #[test]
 fn obfuscation_on_disk_via_store_put() {
     let (_dir, q) = temp_query();
