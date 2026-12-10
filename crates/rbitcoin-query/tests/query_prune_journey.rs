@@ -2232,7 +2232,7 @@ fn block_queue_payload_matches_the_enqueued_hash() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Prune mode is on. Nine blocks sit under the keep window, so this drops nothing.
+/// Prune mode is on. Nine blocks sit inside the 288-height keep window, so this drops nothing.
 fn tip_in_prune_mode(
     label: &str,
 ) -> (rbitcoin_query::testutil::TempDir, Query, Vec<[u8; 32]>) {
