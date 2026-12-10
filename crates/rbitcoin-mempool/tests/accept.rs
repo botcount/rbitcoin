@@ -4513,3 +4513,36 @@ fn maybe_compact_counts_slots_when_dead_bytes_are_under_live_bytes() {
         "dead slots caught up with live slots"
     );
 }
+
+/// Entry `height` is stamped by the commit that inserts the entry, from
+/// that commit's tip: two txs admitted under different tips keep their
+/// own heights. A record loaded at open carries no height until the hub
+/// stamps the tip at open.
+#[test]
+fn entry_height_comes_from_the_admitting_commit() {
+    let dir = tmp_dir();
+    let (ops, utxos) = chain_coins(&[100_000, 200_000]);
+    let a = spend_tx(ops[0], 99_000);
+    let b = spend_tx(ops[1], 199_000);
+    {
+        let mut mp = ActiveMempool::open_or_create(&dir).unwrap();
+        let tip7 = ChainTipCtx {
+            height: 7,
+            mtp: u32::MAX,
+        };
+        mp.accept_tx(&a, &utxos, tip7).unwrap();
+        let tip9 = ChainTipCtx {
+            height: 9,
+            mtp: u32::MAX,
+        };
+        mp.accept_tx(&b, &utxos, tip9).unwrap();
+        assert_eq!(mp.graph.get(&a.compute_txid()).unwrap().height, 7);
+        assert_eq!(mp.graph.get(&b.compute_txid()).unwrap().height, 9);
+        mp.flush().unwrap();
+    }
+    let mut mp = ActiveMempool::open_or_create(&dir).unwrap();
+    assert_eq!(mp.graph.get(&a.compute_txid()).unwrap().height, 0);
+    mp.stamp_loaded_entry_heights(11);
+    assert_eq!(mp.graph.get(&a.compute_txid()).unwrap().height, 11);
+    assert_eq!(mp.graph.get(&b.compute_txid()).unwrap().height, 11);
+}

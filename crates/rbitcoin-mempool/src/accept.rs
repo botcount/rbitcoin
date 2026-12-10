@@ -594,6 +594,10 @@ pub struct PreparedAdmit {
     /// Accept time to persist instead of now. Set when a failed replacement
     /// puts an already-admitted conflict back, so it keeps its own time.
     pub keep_accept_secs: Option<u64>,
+    /// Tip height the commit stamps on the graph entry (Core entry
+    /// `height`). Set from the prepare tip here; a staged commit restamps
+    /// it with the tip its recheck ran against, before it inserts.
+    pub entry_height: u32,
     /// Warn-and-apply script faults. Logged only after [`ActiveMempool::finish_commit`]
     /// inserts the tx. Empty on the flag-off path.
     pub trust_warn: Option<Vec<String>>,
@@ -867,6 +871,13 @@ impl ActiveMempool {
         std::mem::take(&mut self.loaded_accept)
     }
 
+    /// Stamp every loaded entry with the tip height at open, as Core's
+    /// `mempool.dat` load takes the current tip for each entry's height.
+    /// Call once, before any admit, while every live entry is a load.
+    pub fn stamp_loaded_entry_heights(&mut self, height: u32) {
+        self.graph.stamp_entry_heights(height);
+    }
+
     /// Evictions from a commit that returned `Err`. Empty after a success.
     pub fn take_failed_evictions(&mut self) -> Vec<Txid> {
         std::mem::take(&mut self.last_evicted)
@@ -1024,7 +1035,7 @@ impl ActiveMempool {
             store.abandon_live()?;
         }
         let loaded = store.load_live_txs()?;
-        let ingested = Self::ingest_loaded(loaded, |_| 0);
+        let ingested = Self::ingest_loaded(loaded, |_| 0, |_| 0);
         store.set_live_count(ingested.graph.len() as u32);
         Ok(Self {
             store,
@@ -1199,7 +1210,8 @@ impl ActiveMempool {
         let live = loaded.len() as u32;
         // The same entries in new slots: each keeps the sequence its insert took.
         let live_seq = |txid: &Txid| self.graph.get(txid).map_or(0, |e| e.seq);
-        let mut ingested = Self::ingest_loaded(loaded, live_seq);
+        let live_height = |txid: &Txid| self.graph.get(txid).map_or(0, |e| e.height);
+        let mut ingested = Self::ingest_loaded(loaded, live_seq, live_height);
         ingested
             .graph
             .set_cluster_limits(self.cluster_count_overlay, self.cluster_size_kvb_overlay);
@@ -1223,10 +1235,13 @@ impl ActiveMempool {
 
     #[doc(hidden)]
     /// `seq_of` gives each entry the sequence its insert took: 0 at open,
-    /// the live entry's own across a compact.
+    /// the live entry's own across a compact. `height_of` is the same for
+    /// the entry height: 0 at open (the hub stamps the tip at open), the
+    /// live entry's own across a compact.
     pub fn ingest_loaded(
         loaded: Vec<crate::store::LiveTx>,
         seq_of: impl Fn(&Txid) -> u64,
+        height_of: impl Fn(&Txid) -> u32,
     ) -> IngestedLive {
         let mut graph = TxGraph::new();
         let mut bodies = std::collections::HashMap::new();
@@ -1251,6 +1266,7 @@ impl ActiveMempool {
                 sigop_cost: p.sigop_cost.unwrap_or(u64::MAX),
                 slot: live.slot,
                 seq: seq_of(&p.txid),
+                height: height_of(&p.txid),
                 parents: BTreeSet::new(),
                 children: BTreeSet::new(),
             };
@@ -1557,6 +1573,7 @@ impl ActiveMempool {
             chain_coins,
             utxo_us,
             keep_accept_secs: None,
+            entry_height: tip.height,
             trust_warn: None,
             trust_structural,
             keep_mark: false,
@@ -1868,6 +1885,7 @@ impl ActiveMempool {
             sigop_cost: prep.sigop_cost,
             slot,
             seq: self.sequence.next(),
+            height: prep.entry_height,
             parents: BTreeSet::new(),
             children: BTreeSet::new(),
         };

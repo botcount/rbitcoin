@@ -84,6 +84,10 @@ pub struct TxEntry {
     /// The `mempool_sequence` this entry's insert took. 0 for a record
     /// loaded at open.
     pub seq: u64,
+    /// Tip height when this entry entered the pool (Core entry
+    /// `height`), stamped by the commit that inserted it. A record
+    /// loaded at open carries 0 until the hub stamps the tip at open.
+    pub height: u32,
     /// In-mempool parents (txids this tx spends).
     pub parents: BTreeSet<Txid>,
     /// In-mempool children.
@@ -395,6 +399,14 @@ impl TxGraph {
 
     pub fn get(&self, txid: &Txid) -> Option<&TxEntry> {
         self.entries.get(txid)
+    }
+
+    /// Stamp every entry with `height`. Only for the open-time load,
+    /// where every live entry is a fresh load taking the tip at open.
+    pub fn stamp_entry_heights(&mut self, height: u32) {
+        for e in self.entries.values_mut() {
+            e.height = height;
+        }
     }
 
     /// Set a live entry's sigop cost (post-migrate recompute) and re-rank its
