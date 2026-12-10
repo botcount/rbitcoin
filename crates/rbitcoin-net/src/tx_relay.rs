@@ -4461,6 +4461,7 @@ impl MempoolHub {
                 for id in &parent.replaced_trust {
                     g.trust_kept.insert(*id);
                 }
+                g.kept_heights.extend(&parent.replaced_heights);
                 gone.extend(g.remove_txid_tree(&parent.txid, Removal::Undo));
                 g.forget_admits(std::slice::from_ref(parent));
             }
@@ -4504,6 +4505,9 @@ impl MempoolHub {
             let mut g = self.lock_write();
             for id in accepted.iter().flat_map(|r| r.replaced_trust.iter()) {
                 g.trust_kept.insert(*id);
+            }
+            for r in accepted {
+                g.kept_heights.extend(&r.replaced_heights);
             }
             for r in accepted.iter().rev() {
                 gone.extend(g.remove_txid_tree(&r.txid, Removal::Undo));
@@ -4713,8 +4717,10 @@ impl MempoolHub {
     }
 
     /// A failed re-admit keeps the trust mark when the tx is still in the pool.
+    /// Its kept height goes either way.
     fn drop_trust_unless_live(&self, id: &Txid) {
         let mut g = self.lock_write();
+        g.kept_heights.remove(id);
         if !g.graph.contains(id) {
             g.trust_kept.remove(id);
         }
@@ -8115,6 +8121,7 @@ impl MempoolHub {
             replaced_scripthashes: Vec::new(),
             replaced_txs: Vec::new(),
             replaced_accept_secs: Default::default(),
+            replaced_heights: Default::default(),
             replaced_trust: Vec::new(),
             evicted: Vec::new(),
         })

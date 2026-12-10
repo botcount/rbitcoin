@@ -2396,16 +2396,19 @@ fn onep_rollback_unindexes_slot_eviction() {
 }
 
 /// A child that fails after its parent replaced a conflict puts that
-/// conflict back, with its relay and scripthash rows. The failed parent
-/// leaves both indexes.
+/// conflict back, with its relay and scripthash rows and the height it
+/// first entered at. The failed parent leaves both indexes.
 #[test]
 fn child_failure_restores_the_replaced_conflict() {
+    use rbitcoin_consensus::{mine_regtest_paying, ChainParams, Milestone};
+    use rbitcoin_primitives::Height;
+    use rbitcoin_query::accept_and_connect_block;
     use rbitcoin_store::script_hash;
     let (_store, q, cbs) = pad_cbs(2);
     let dir = tmp();
     let spk = ScriptBuf::from_bytes(vec![0x51]);
     let sh = script_hash(spk.as_bytes());
-    let hub = Arc::new(MempoolHub::open(&dir, q).unwrap());
+    let hub = Arc::new(MempoolHub::open(&dir, Arc::clone(&q)).unwrap());
     hub.set_relay_enabled(true);
     let victim = spend_true(cbs[0], 1_000, spk.clone());
     let victim_id = victim.compute_txid();
@@ -2413,6 +2416,28 @@ fn child_failure_restores_the_replaced_conflict() {
     assert!(hub.scripthash_indexes_tx(&sh, &victim_id));
     assert!(hub.relay_indexed(&victim_id));
     assert!(hub.is_local_origin(&victim_id));
+    let entered = q.tip_height().unwrap().0;
+    assert_eq!(hub.accept_height_txid(&victim_id), Some(entered));
+
+    // An empty block between the victim's admit and the failed
+    // replacement, so the replacement is checked at the next tip.
+    let fk = q.tip_header_fk().unwrap().unwrap();
+    let rec = q.get_header(fk).unwrap();
+    let block = mine_regtest_paying(
+        bitcoin::BlockHash::from_byte_array(rec.hash),
+        rec.timestamp + 600,
+        entered + 1,
+        ScriptBuf::from_bytes(vec![0x51]),
+        vec![],
+    );
+    accept_and_connect_block(
+        &q,
+        &ChainParams::regtest(),
+        Height(entered + 1),
+        &block,
+        Milestone::NONE,
+    )
+    .expect("connect");
 
     let parent = spend_true(cbs[0], 50_000, spk);
     let parent_id = parent.compute_txid();
@@ -2432,6 +2457,11 @@ fn child_failure_restores_the_replaced_conflict() {
     assert!(
         hub.is_local_origin(&victim_id),
         "restoring the conflict keeps its local-origin mark"
+    );
+    assert_eq!(
+        hub.accept_height_txid(&victim_id),
+        Some(entered),
+        "restoring the conflict keeps the height it entered at"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
