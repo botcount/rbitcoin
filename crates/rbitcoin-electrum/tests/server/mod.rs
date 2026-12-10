@@ -653,7 +653,8 @@ fn block_headers_use_hex_until_protocol_1_6() {
 }
 
 /// `cp_height` 0 answers exactly as an omitted `cp_height` on a chain with
-/// headers; a non-zero one is refused (`param_type_edges_and_subscribe_cap`).
+/// headers, and a non-zero one is refused there too, not only on the empty
+/// store of `param_type_edges_and_subscribe_cap`.
 #[test]
 fn block_header_zero_cp_height_matches_omitted() {
     use rbitcoin_consensus::Milestone;
@@ -683,6 +684,30 @@ fn block_header_zero_cp_height_matches_omitted() {
     let headers = call("blockchain.block.headers", json!([1, 3]));
     assert_eq!(headers["count"], 3, "{headers}");
     assert_eq!(call("blockchain.block.headers", json!([1, 3, 0])), headers);
+    // The refused heights exist here, so the refusal cannot be the header
+    // lookup missing: a non-zero `cp_height` is refused before any serve.
+    let err = dispatch_with_join(
+        "blockchain.block.header",
+        &json!([2, 5]),
+        &q,
+        &cfg,
+        &params,
+        None,
+        &mut conn,
+    )
+    .unwrap_err();
+    assert!(err.contains("cp_height"), "{err}");
+    let err = dispatch_with_join(
+        "blockchain.block.headers",
+        &json!([1, 3, 5]),
+        &q,
+        &cfg,
+        &params,
+        None,
+        &mut conn,
+    )
+    .unwrap_err();
+    assert!(err.contains("cp_height"), "{err}");
 }
 
 /// One line, one byte at a time. A `BufReader` can pull the next server line
