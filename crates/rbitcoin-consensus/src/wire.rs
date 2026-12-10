@@ -44,7 +44,7 @@ fn take_null_tx(d: &mut &[u8]) -> Option<Transaction> {
 /// and flags only when some input has a witness. rust-bitcoin also writes
 /// them for an empty vin, so its null tx is 12 bytes where Core's is 10.
 pub fn encode_tx(tx: &Transaction) -> Vec<u8> {
-    if tx.input.iter().any(|input| !input.witness.is_empty()) {
+    if !tx.input.is_empty() {
         return serialize(tx);
     }
     [
