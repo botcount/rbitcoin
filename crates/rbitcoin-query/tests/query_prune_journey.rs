@@ -2232,7 +2232,10 @@ fn block_queue_payload_matches_the_enqueued_hash() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn pruned_tip(label: &str) -> (rbitcoin_query::testutil::TempDir, Query, Vec<[u8; 32]>) {
+/// Prune mode is on. Nine blocks sit under the keep window, so this drops nothing.
+fn tip_in_prune_mode(
+    label: &str,
+) -> (rbitcoin_query::testutil::TempDir, Query, Vec<[u8; 32]>) {
     let (dir, q) = temp_query(label);
     q.set_prune_seqsigwit(true).unwrap();
     let mut hashes = Vec::new();
@@ -2241,8 +2244,11 @@ fn pruned_tip(label: &str) -> (rbitcoin_query::testutil::TempDir, Query, Vec<[u8
     (dir, q, hashes)
 }
 
-fn reopen_pruned(dir: &rbitcoin_query::testutil::TempDir, q: Query) -> Result<Query, QueryError> {
-    let tip = q.tip_height().unwrap().0;
+fn reopen_at(
+    dir: &rbitcoin_query::testutil::TempDir,
+    q: Query,
+    tip: u32,
+) -> Result<Query, QueryError> {
     q.store().sync_spend_durable(tip).unwrap();
     q.flush_for_shutdown().unwrap();
     drop(q);
@@ -2252,11 +2258,13 @@ fn reopen_pruned(dir: &rbitcoin_query::testutil::TempDir, q: Query) -> Result<Qu
 /// A pin whose height is the tip names that block, so open keeps it.
 #[test]
 fn seqsigwit_pin_at_the_tip_stays() {
-    let (dir, q, hashes) = pruned_tip("pin-at-tip");
-    q.publish_seqsigwit_pin(8, hashes[8]).unwrap();
-    let q = reopen_pruned(&dir, q).expect("a pin at the tip stays");
-    assert_eq!(q.tip_height(), Some(Height(8)));
-    assert!(q.seqsigwit_pin_contains(8));
+    let (dir, q, hashes) = tip_in_prune_mode("pin-at-tip");
+    let tip = q.tip_height().unwrap().0;
+    assert_eq!(tip, 8);
+    q.publish_seqsigwit_pin(tip, hashes[tip as usize]).unwrap();
+    let q = reopen_at(&dir, q, tip).expect("a pin at the tip stays");
+    assert_eq!(q.tip_height(), Some(Height(tip)));
+    assert!(q.seqsigwit_pin_contains(tip));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -2264,15 +2272,21 @@ fn seqsigwit_pin_at_the_tip_stays() {
 /// at that single tip height fails open.
 #[test]
 fn open_requires_the_keep_file_when_the_window_is_only_the_tip() {
-    let (dir, q, _hashes) = pruned_tip("keep-only-tip");
+    let (dir, q, _hashes) = tip_in_prune_mode("keep-only-tip");
+    let tip = q.tip_height().unwrap().0;
+    assert_eq!(tip, 8);
     assert_eq!(q.store().txs.seqsigwit_loc.count(), 0);
-    q.persist_pruneheight(7).unwrap();
-    std::fs::remove_file(q.store().path().join("seqsigwit.keep/8.ssw")).unwrap();
-    let opened = reopen_pruned(&dir, q);
-    let err = match opened {
+    q.persist_pruneheight(tip - 1).unwrap();
+    let path = q.seqsigwit_spill_file(tip).unwrap();
+    assert!(path.is_file(), "{}", path.display());
+    std::fs::remove_file(&path).unwrap();
+    let err = match reopen_at(&dir, q, tip) {
         Ok(_) => panic!("open skipped the tip keep file"),
         Err(err) => err,
     };
-    assert!(err.to_string().contains("window miss"), "{err}");
+    assert!(
+        matches!(err, StoreError::Corrupt("seqsigwit window miss")),
+        "{err:?}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
