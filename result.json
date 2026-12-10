@@ -1,23 +1,25 @@
 {
- "sha": "45976223cf86aa1c6029e39a967e3b549040d7e9",
- "ok": true,
- "failed": [],
+ "sha": "1c92526dd4547b74ccb0773e94cb670b6412e254",
+ "ok": false,
+ "failed": [
+  "cargo test --workspace"
+ ],
  "warn": [
   "commit trailer"
  ],
- "secs": 120,
+ "secs": 209,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 3,
+   "secs": 5,
    "lines": [],
-   "note": "2 commit(s) on master~12, 4 files"
+   "note": "3 commit(s) on master~53, 4 files"
   },
   {
    "name": "fmt",
    "ok": true,
-   "secs": 4,
+   "secs": 5,
    "lines": [],
    "note": ""
   },
@@ -49,6 +51,7 @@
    "ok": null,
    "secs": 0,
    "lines": [
+    "1c92526dd: has a Claude co-author trailer; Muse commits credit Muse only",
     "45976223c: has a Claude co-author trailer; Muse commits credit Muse only",
     "4aa5b8d47: has a Claude co-author trailer; Muse commits credit Muse only"
    ],
@@ -57,10 +60,10 @@
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 2,
+   "secs": 3,
    "lines": [
     "    Checking rbitcoin-electrum v0.10.99 (/var/cache/private/muse-build/src/pr-2427/crates/rbitcoin-electrum)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.09s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.89s"
    ],
    "note": ""
   },
@@ -70,7 +73,7 @@
    "secs": 1,
    "lines": [
     " Documenting rbitcoin-electrum v0.10.99 (/var/cache/private/muse-build/src/pr-2427/crates/rbitcoin-electrum)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.55s",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.98s",
     "   Generated /var/cache/muse-build/target/pr-2427/doc/rbitcoin_bench/index.html and 17 other files"
    ],
    "note": ""
@@ -84,15 +87,19 @@
   },
   {
    "name": "cargo test --workspace",
-   "ok": true,
-   "secs": 86,
+   "ok": false,
+   "secs": 170,
    "lines": [
-    "6147 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "6145 passed, 4 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)",
+    "FAILED ephemeral::isolated_broadcast_needs_getdata_and_pong @ crates/rbitcoin-net/tests/ephemeral.rs:1068:9",
+    "  assertion `left == right` failed /   left: [\"version\"] /  right: [\"version\", \"verack\", \"inv\"]",
+    "FAILED run::empty_book_waits_for_a_discovered_target @ crates/rbitcoin-node/tests/run.rs:1042:5",
+    "  join took 174.244251ms"
    ],
-   "note": "6147 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": ""
   }
  ],
  "base": "7197c5b31a98f17588319532f591ae6218cead81",
- "behind": 12,
+ "behind": 53,
  "sandbox": true
 }
