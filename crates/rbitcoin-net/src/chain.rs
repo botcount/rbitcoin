@@ -933,12 +933,12 @@ impl Drop for IbdTipReaders {
     }
 }
 
-/// Thread-safe chain façade used by peer sessions.
 /// A one-shot test callback ([`ChainHub::set_after_inv_gate`],
 /// [`crate::tx_relay::MempoolHub::set_after_tip_txid_read`]).
 #[cfg(debug_assertions)]
 pub(crate) type TestHook = Box<dyn FnOnce() + Send>;
 
+/// Thread-safe chain façade used by peer sessions.
 pub struct ChainHub {
     pub query: Arc<Query>,
     pub cache: Arc<BlockCache>,
