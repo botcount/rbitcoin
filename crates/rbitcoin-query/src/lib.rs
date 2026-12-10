@@ -3449,6 +3449,12 @@ pub fn lookup_taken_word(gen: u32, hi: u32) -> u64 {
     DisjointBits::place_above(u64::from(hi), u64::from(gen), 32)
 }
 
+/// `gen` was read before re-arm `other`. The generation wraps, so this
+/// compares the wrapping distance.
+fn rearm_gen_before(gen: u32, other: u32) -> bool {
+    (gen.wrapping_sub(other) as i32).is_negative()
+}
+
 impl Query {
     /// True if this outpoint is spent on the **best chain** (durable confirmed-strong).
     ///
@@ -3646,10 +3652,16 @@ impl Query {
 
     /// Rewind (or set) [`Self::lookup_started_hi`] under the current
     /// [`Self::lookup_taken_gen`]. Call it after the re-arm that bumps that
-    /// generation, so a wave selected before the re-arm cannot raise it.
+    /// generation, so a wave selected before the re-arm cannot raise it. A
+    /// rewind that read an older generation than the mark holds leaves it.
     pub fn set_lookup_started_hi(&self, hi: Option<u32>) {
-        let word = lookup_taken_word(self.lookup_taken_gen(), hi.unwrap_or(u32::MAX));
-        self.lookup_started.store(word, AtomicOrdering::Release);
+        let gen = self.lookup_taken_gen();
+        let word = lookup_taken_word(gen, hi.unwrap_or(u32::MAX));
+        let _ = self.lookup_started.try_update(
+            AtomicOrdering::AcqRel,
+            AtomicOrdering::Acquire,
+            |cur| (!rearm_gen_before(gen, (cur >> 32) as u32)).then_some(word),
+        );
     }
 
     /// Advance [`Self::lookup_started_hi`] to `hi` if higher, in one step, for
@@ -3661,7 +3673,7 @@ impl Query {
             AtomicOrdering::Acquire,
             |cur| {
                 let rewound_at = (cur >> 32) as u32;
-                if (gen.wrapping_sub(rewound_at) as i32).is_negative() {
+                if rearm_gen_before(gen, rewound_at) {
                     return None;
                 }
                 let next = match cur as u32 {
