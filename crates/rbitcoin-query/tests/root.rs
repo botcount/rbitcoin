@@ -373,15 +373,15 @@ fn lookup_started_hi_none_until_set() {
     assert_eq!(q.class_a_hi(), Some(2));
     q.set_lookup_started_hi(None);
     assert!(q.lookup_started_hi().is_none());
-    q.note_lookup_tiponly_start(12);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 12);
     assert_eq!(q.lookup_started_hi(), Some(12));
-    q.note_lookup_tiponly_start(7);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 7);
     assert_eq!(
         q.lookup_started_hi(),
         Some(12),
         "TipOnly start must never rewind"
     );
-    q.note_lookup_tiponly_start(40);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 40);
     assert_eq!(q.lookup_started_hi(), Some(40));
 }
 

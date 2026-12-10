@@ -3498,6 +3498,7 @@ pub fn spawn_confirm_engine(
                         &hub.params,
                         hub.milestone,
                         &wave_h,
+                        taken_gen,
                         max_blocks,
                         max_inputs,
                         &mut undrained,
@@ -3879,18 +3880,20 @@ fn write_batch_trusted(
 }
 
 /// One lookup batch: wait out a rotating-media write burst, then identity / `create.loc`.
+#[allow(clippy::too_many_arguments)] // call-site args stay unbundled
 fn lookup_bulk_wave(
     query: &rbitcoin_query::Query,
     params: &rbitcoin_consensus::ChainParams,
     milestone: rbitcoin_consensus::Milestone,
     heights: &[u32],
+    gen: u32,
     max_blocks: usize,
     max_inputs: u32,
     undrained: &mut rbitcoin_query::UndrainedCreates,
 ) -> Result<rbitcoin_query::BqResolveWave, rbitcoin_query::ConfirmError> {
     query.store().spindle_wait();
     rbitcoin_query::confirm_bq_resolve_wave_capped(
-        query, params, milestone, heights, max_blocks, max_inputs, undrained,
+        query, params, milestone, heights, gen, max_blocks, max_inputs, undrained,
     )
 }
 

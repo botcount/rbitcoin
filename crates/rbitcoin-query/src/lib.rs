@@ -709,8 +709,10 @@ pub struct Query {
     /// dequeued into loadq (low 32 bits, `u32::MAX` = none). One word, so a
     /// take selected before a re-arm cannot overwrite it.
     pub lookup_taken: AtomicU64,
-    /// Highest height whose TipOnly **started** (`u32::MAX` = none).
-    pub lookup_started_hi: AtomicU32,
+    /// Re-arm generation of the last rewind (high 32 bits) and the highest
+    /// height whose TipOnly **started** (low 32 bits, `u32::MAX` = none).
+    /// One word, so a wave selected before a rewind cannot raise it again.
+    pub lookup_started: AtomicU64,
     /// Max height whose Class A append committed (`u32::MAX` = none).
     /// Debug builds only.
     #[cfg(debug_assertions)]
@@ -1181,7 +1183,7 @@ impl Query {
             block_queue_pressure: AtomicBool::new(false),
             soft_confirm_window: AtomicU32::new(0),
             lookup_taken: AtomicU64::new(u32::MAX as u64),
-            lookup_started_hi: AtomicU32::new(u32::MAX),
+            lookup_started: AtomicU64::new(u32::MAX as u64),
             #[cfg(debug_assertions)]
             class_a_hi: AtomicU32::new(u32::MAX),
             sh_run: sh_builder::ShRunBuilder::new(&store_path),
@@ -3634,7 +3636,7 @@ impl Query {
     }
 
     pub fn lookup_started_hi(&self) -> Option<u32> {
-        let h = self.lookup_started_hi.load(AtomicOrdering::Acquire);
+        let h = self.lookup_started.load(AtomicOrdering::Acquire) as u32;
         if h == u32::MAX {
             None
         } else {
@@ -3642,15 +3644,33 @@ impl Query {
         }
     }
 
+    /// Rewind (or set) [`Self::lookup_started_hi`] under the current
+    /// [`Self::lookup_taken_gen`]. Call it after the re-arm that bumps that
+    /// generation, so a wave selected before the re-arm cannot raise it.
     pub fn set_lookup_started_hi(&self, hi: Option<u32>) {
-        self.lookup_started_hi
-            .store(hi.unwrap_or(u32::MAX), AtomicOrdering::Release);
+        let word = lookup_taken_word(self.lookup_taken_gen(), hi.unwrap_or(u32::MAX));
+        self.lookup_started.store(word, AtomicOrdering::Release);
     }
 
-    /// Advance [`Self::lookup_started_hi`] to `hi` if higher (never rewind).
-    pub fn note_lookup_tiponly_start(&self, hi: u32) {
-        let next = self.lookup_started_hi().unwrap_or(0).max(hi);
-        self.set_lookup_started_hi(Some(next));
+    /// Advance [`Self::lookup_started_hi`] to `hi` if higher, in one step, for
+    /// a wave selected at re-arm generation `gen`. A wave selected before the
+    /// last rewind leaves the mark: its take fails, so it writes nothing.
+    pub fn note_lookup_tiponly_start(&self, gen: u32, hi: u32) {
+        let _ = self.lookup_started.try_update(
+            AtomicOrdering::AcqRel,
+            AtomicOrdering::Acquire,
+            |cur| {
+                let rewound_at = (cur >> 32) as u32;
+                if (gen.wrapping_sub(rewound_at) as i32).is_negative() {
+                    return None;
+                }
+                let next = match cur as u32 {
+                    u32::MAX => hi,
+                    started => started.max(hi),
+                };
+                Some(lookup_taken_word(rewound_at, next))
+            },
+        );
     }
 
     #[cfg(debug_assertions)]
