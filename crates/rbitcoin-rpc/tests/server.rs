@@ -357,7 +357,8 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
             "id": null,
         })
     );
-    // A 1.x request keeps the busy reply even with bad params.
+    // Bad params are rejected at parse time for 1.x too, as in Core, so
+    // the params error wins over the busy reply in both versions.
     let legacy = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":1}"#;
     let response = rpc_post(
         State(state.clone()),
@@ -372,7 +373,7 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
         serde_json::from_slice::<serde_json::Value>(&bytes).expect("json"),
         serde_json::json!({
             "result": null,
-            "error": {"code": -32603, "message": "gettxoutsetinfo already running"},
+            "error": {"code": -32602, "message": "params must be array or object"},
             "id": 1,
         })
     );

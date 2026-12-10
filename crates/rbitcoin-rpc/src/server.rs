@@ -1242,11 +1242,10 @@ fn scan_busy_one(req: &serde_json::Value) -> OneOut {
         Ok(env) => env,
         Err(out) => return out,
     };
-    // 1.x keeps the busy reply; only 2.0 answers bad params first.
-    if env.ver == JsonRpcVer::V2 {
-        if let Err(err) = parse_params(req) {
-            return invalid_request_reply(&env, err);
-        }
+    // Bad params are rejected at parse time in both versions, as in
+    // Core, so the params error wins over the busy reply.
+    if let Err(err) = parse_params(req) {
+        return invalid_request_reply(&env, err);
     }
     error_reply(
         &env,
