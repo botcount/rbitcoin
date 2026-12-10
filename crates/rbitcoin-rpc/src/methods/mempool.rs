@@ -538,12 +538,24 @@ fn finish_verbose_tx(
     if verbosity >= 2 {
         if let Some((fee, prevouts)) = raw_tx_prevouts(ctx, tx, fk, block, UndoRead::Prevouts)? {
             extra.insert("fee".into(), sat_btc_json(fee));
-            let mut obj = tx_to_json(tx, Some(txid), Some(Value::Object(extra)), net);
+            let mut obj = tx_to_json(
+                tx,
+                Some(txid),
+                Some(Value::Object(extra)),
+                net,
+                TxHex::Print,
+            );
             insert_vin_prevouts(&mut obj, &prevouts);
             return Ok(obj);
         }
     }
-    Ok(tx_to_json(tx, Some(txid), Some(Value::Object(extra)), net))
+    Ok(tx_to_json(
+        tx,
+        Some(txid),
+        Some(Value::Object(extra)),
+        net,
+        TxHex::Print,
+    ))
 }
 
 fn getrawtransaction_in_block(
@@ -662,6 +674,7 @@ pub fn getrawtransaction(ctx: &RpcContext, params: &RpcParams) -> Result<Value, 
                 Some(&want),
                 Some(extra),
                 rpc_btc_network(ctx.network),
+                TxHex::Print,
             ))
         }
         RawTxHit::Chain { tx, fk } => {
