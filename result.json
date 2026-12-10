@@ -1,18 +1,18 @@
 {
- "sha": "d01e794d3ef7d8fd7c2c6ca8d8311ded96bf1d71",
+ "sha": "6d5b1778d355b5f4878138f41847fa908ba33abf",
  "ok": true,
  "failed": [],
  "warn": [
   "commit trailer"
  ],
- "secs": 170,
+ "secs": 169,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
    "secs": 2,
    "lines": [],
-   "note": "2 commit(s) on master~61, 10 files"
+   "note": "3 commit(s) on master~65, 12 files"
   },
   {
    "name": "fmt",
@@ -49,7 +49,8 @@
    "ok": null,
    "secs": 0,
    "lines": [
-    "d01e794d3: has a Claude co-author trailer; Muse commits credit Muse only",
+    "6d5b1778d: has a Claude co-author trailer; Muse commits credit Muse only",
+    "215158b16: has a Claude co-author trailer; Muse commits credit Muse only",
     "91c34aa25: has a Claude co-author trailer; Muse commits credit Muse only"
    ],
    "note": "PR open: do not rewrite pushed commits; new commits need the trailer"
@@ -64,7 +65,7 @@
     "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-esplora)",
     "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.94s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.48s"
    ],
    "note": ""
   },
@@ -75,7 +76,7 @@
    "lines": [
     " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
     "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2424/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.90s",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.06s",
     "   Generated /var/cache/muse-build/target/pr-2424/doc/rbitcoin_bench/index.html and 17 other files"
    ],
    "note": ""
@@ -90,14 +91,14 @@
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 114,
+   "secs": 113,
    "lines": [
-    "6145 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "6147 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
-   "note": "6145 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": "6147 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
  "base": "10a024b32b09be78a202058a3d879c03bd8c522a",
- "behind": 61,
+ "behind": 65,
  "sandbox": true
 }
