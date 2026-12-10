@@ -1,4 +1,4 @@
 Changed
 
-- **A mutant kill finishes the busiest source file before it stops.**
-  That file ships as several pulls. Each pull still fills toward about 20 operators, or about 200 changed lines. A short function in that file is not its own pull, and it is not the end of the run.
+- **A mutant kill runs until about 60 operators, about 600 changed lines, or about two hours.**
+  Whichever comes first. Each pull still fills toward about 20 operators, or about 200 changed lines. A short file does not end the run.

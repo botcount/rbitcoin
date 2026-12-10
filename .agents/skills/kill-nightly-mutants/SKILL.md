@@ -19,9 +19,9 @@ Worktree, push, and poll:
 `rearden-grok[bot]` on the operator VM also follows
 `~/.config/rbitcoin-grok/HOST.md` (not in this repo).
 
-One gap. Finish the busiest source file in several pulls, each from
-current `origin/master`. Do not stack them. Do not merge unless asked.
-How those pulls split, and when the invocation stops, is [Ship](#ship).
+One gap. Several pulls from current `origin/master`, until the
+invocation budget in [Ship](#ship). Do not stack them. Do not merge
+unless asked.
 
 ## Which lines
 
@@ -111,21 +111,21 @@ Group operators one test kills into one slice. Prove each operator.
 
 ## Ship
 
-An invocation finishes the source file with the most batch lines still
-open on current master (not already gone, not deleted, and not
-pinned), then stops. Walk that file and ship every killable line. An
-operator the suite cannot tell from the original stays open; name it
-and keep walking. Finish every file you start. When that file is
-finished and this invocation has shipped fewer than 20 killable
-operators, take the next file by the same count. When no file remains,
-stop even below 20.
+An invocation keeps opening pulls until it has killed about 60
+operators, changed about 600 lines (production and tests together),
+or spent about two hours since the cursor report, whichever comes
+first. Waiting on a check watch does not count toward the two hours.
+Finish the piece already started, then stop. An operator the suite
+cannot tell from the original stays open and does not count toward
+the 60. When no killable line remains, stop below the budget.
 
 Each piece is its own branch, its own `changelog.d/` fragment, and its
 own pull. Base is `master`. Do not edit `CHANGELOG.md`. Do not label
 `core-functional`. Open the next piece from current master as soon as
-the previous pull is open. Start its check watch, then cut the next
-piece. A later pull that edits a file an open pull already edits still
-starts from master; rebase it when the earlier pull merges.
+the previous pull is open, when the budget is not met. Start its
+check watch. A later pull that edits a file an open pull already
+edits still starts from master; rebase it when the earlier pull
+merges.
 
 A piece is one review of that file. Fill it toward about 20
 missed operators. Stop around 200 changed lines, production and tests
@@ -133,7 +133,8 @@ together, when that limit comes first. Keep every operator one test
 kills in that same pull even past 20, until the line limit. Keep every
 operator in a function in that same pull. Take the next functions in
 the file until the piece reaches that size. When the file runs out
-first, the piece ships at that size.
+first, the piece ships at that size. The next piece takes the file
+that then has the most lines still open.
 
 1. **Deletions.** Expressions whose removal does not change a session
    result. No new tests. Group functions from the file until the piece
