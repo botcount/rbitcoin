@@ -912,7 +912,7 @@ fn pin_empty_chain_then_same_height_replace(
 fn pin_disconnect_logs_and_rewinds_ibd_marks(q: &Query, top: u32, top_hash: &[u8; 32]) {
     let loc_fk = q.block_tx_fks(Height(top)).unwrap()[0];
     q.set_lookup_taken_hi(Some(top + 4));
-    q.set_lookup_started_hi(Some(top + 4));
+    q.set_lookup_started_hi(q.lookup_taken_gen(), Some(top + 4));
     q.set_class_a_hi(Some(top + 2));
     let pair = rbitcoin_store::CreateLocPair {
         txout: (10, 8),

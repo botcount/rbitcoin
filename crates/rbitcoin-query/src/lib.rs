@@ -3060,8 +3060,8 @@ impl Query {
         } else {
             Some(height.saturating_sub(1))
         };
-        self.set_lookup_taken_hi(rewind);
-        self.set_lookup_started_hi(rewind);
+        let gen = self.set_lookup_taken_hi(rewind);
+        self.set_lookup_started_hi(gen, rewind);
         #[cfg(debug_assertions)]
         self.set_class_a_hi(rewind);
         self.block_queue_drop_resolved_from(height);
@@ -3603,15 +3603,16 @@ impl Query {
 
     /// Re-arm the lookup consume high-water (disconnect, reject, rewind).
     /// `None` resets. Bumps the generation so a take selected earlier does
-    /// not advance past it.
-    pub fn set_lookup_taken_hi(&self, hi: Option<u32>) {
-        let lo = u64::from(hi.unwrap_or(u32::MAX));
-        let _ =
-            self.lookup_taken
-                .try_update(AtomicOrdering::AcqRel, AtomicOrdering::Acquire, |cur| {
-                    let gen = ((cur >> 32) as u32).wrapping_add(1);
-                    Some(lookup_taken_word(gen, lo as u32))
-                });
+    /// not advance past it, and returns the generation it stored.
+    pub fn set_lookup_taken_hi(&self, hi: Option<u32>) -> u32 {
+        let lo = hi.unwrap_or(u32::MAX);
+        let prev = self
+            .lookup_taken
+            .try_update(AtomicOrdering::AcqRel, AtomicOrdering::Acquire, |cur| {
+                Some(lookup_taken_word(((cur >> 32) as u32).wrapping_add(1), lo))
+            })
+            .unwrap_or_else(|cur| cur);
+        ((prev >> 32) as u32).wrapping_add(1)
     }
 
     /// Lower the mark to `hi` if it is above, in one step, so a rewind another
@@ -3650,12 +3651,11 @@ impl Query {
         }
     }
 
-    /// Rewind (or set) [`Self::lookup_started_hi`] under the current
-    /// [`Self::lookup_taken_gen`]. Call it after the re-arm that bumps that
-    /// generation, so a wave selected before the re-arm cannot raise it. A
-    /// rewind that read an older generation than the mark holds leaves it.
-    pub fn set_lookup_started_hi(&self, hi: Option<u32>) {
-        let gen = self.lookup_taken_gen();
+    /// Rewind (or set) [`Self::lookup_started_hi`] under re-arm generation
+    /// `gen`, the value [`Self::set_lookup_taken_hi`] returned for this
+    /// re-arm, so a wave selected before the re-arm cannot raise it. A
+    /// re-arm older than the one the mark holds leaves it.
+    pub fn set_lookup_started_hi(&self, gen: u32, hi: Option<u32>) {
         let word = lookup_taken_word(gen, hi.unwrap_or(u32::MAX));
         let _ = self.lookup_started.try_update(
             AtomicOrdering::AcqRel,

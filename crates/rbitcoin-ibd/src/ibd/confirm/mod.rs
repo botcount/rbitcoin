@@ -1079,8 +1079,8 @@ pub fn rearm_after_reject(
             feed.note_dropped_body(hash);
         }
     }
-    hub.query.set_lookup_taken_hi(hub.tip_height());
-    hub.query.set_lookup_started_hi(hub.tip_height());
+    let gen = hub.query.set_lookup_taken_hi(hub.tip_height());
+    hub.query.set_lookup_started_hi(gen, hub.tip_height());
     if requeue {
         offer_back(hub, prepared);
         feed.notify();
@@ -1200,8 +1200,8 @@ pub fn load_fail_rewind_wave(
     if drop_head && class == ConfirmRejectClass::ConsensusInvalid {
         feed.note_dropped_body(wave[0].1);
     }
-    hub.query.set_lookup_taken_hi(hub.tip_height());
-    hub.query.set_lookup_started_hi(hub.tip_height());
+    let gen = hub.query.set_lookup_taken_hi(hub.tip_height());
+    hub.query.set_lookup_started_hi(gen, hub.tip_height());
     offer_back(hub, prepared);
     feed.notify();
 }
