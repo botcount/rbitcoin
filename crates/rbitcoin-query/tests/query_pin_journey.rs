@@ -310,7 +310,7 @@ fn seqsigwit_pin_migrates_a_secret_window_with_an_empty_input() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Two secret rows agree. An empty input does not vote, so this block is
+/// Two secret rows agree. An empty input does not vote, so this test is
 /// the one that compares the two votes.
 #[test]
 fn seqsigwit_pin_migrates_two_secret_rows_that_agree() {
@@ -366,6 +366,7 @@ fn seqsigwit_pin_migrates_two_secret_rows_that_agree() {
     .unwrap()
     .unwrap();
     assert_eq!(got[0][0].script_sig, b"row-b-script");
+    assert_eq!(got[0][0].witness, vec![b"row-b-witness".to_vec()]);
     let _ = std::fs::remove_dir_all(dir);
 }
 

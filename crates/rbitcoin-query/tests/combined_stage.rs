@@ -487,10 +487,15 @@ fn block_queue_drop_from_keeps_the_lower_height() {
 fn block_queue_dequeue_above_keeps_the_height_at_the_bound() {
     let (_dir, q) = temp_query();
     let wire = empty_resolved_wire();
-    q.block_queue_promote_wave(vec![(6, wire.clone(), 64), (8, wire, 64)])
-        .unwrap();
+    q.block_queue_promote_wave(vec![
+        (6, wire.clone(), 64),
+        (7, wire.clone(), 64),
+        (8, wire, 64),
+    ])
+    .unwrap();
     q.block_queue_dequeue_above(7).unwrap();
     assert!(q.block_queue_resolved(6).is_some());
+    assert!(q.block_queue_resolved(7).is_some());
     assert!(q.block_queue_resolved(8).is_none());
 }
 
