@@ -1237,24 +1237,26 @@ fn http_body_has_scan(parsed: &serde_json::Value) -> bool {
     http_call_is_scan(parsed)
 }
 
-fn scan_busy_one(req: &serde_json::Value) -> OneOut {
-    let env = match parse_envelope(req) {
-        Ok(env) => env,
-        Err(out) => return out,
-    };
-    // 1.x keeps the busy reply; only 2.0 answers bad params first.
-    if env.ver == JsonRpcVer::V2 {
-        if let Err(err) = parse_params(req) {
-            return invalid_request_reply(&env, err);
-        }
+/// Admits one `gettxoutsetinfo` at a time. Core rejects bad `params` at
+/// parse time in every version, so only a call that parsed gets the busy
+/// reply.
+fn admit_scan(
+    req: &serde_json::Value,
+    scan_gate: &Arc<tokio::sync::Semaphore>,
+) -> Result<tokio::sync::OwnedSemaphorePermit, OneOut> {
+    let env = parse_envelope(req)?;
+    if let Err(err) = parse_params(req) {
+        return Err(invalid_request_reply(&env, err));
     }
-    error_reply(
-        &env,
-        serde_json::json!({
-            "code": -32603,
-            "message": "gettxoutsetinfo already running",
-        }),
-    )
+    scan_gate.clone().try_acquire_owned().map_err(|_| {
+        error_reply(
+            &env,
+            serde_json::json!({
+                "code": -32603,
+                "message": "gettxoutsetinfo already running",
+            }),
+        )
+    })
 }
 
 /// Set when the HTTP future is dropped, including a client disconnect.
@@ -1593,9 +1595,9 @@ async fn exec_blocking_method(
     // permit moves into the blocking closure so a dropped request cannot
     // release it while the scan still runs.
     let scan_permit = if method == "gettxoutsetinfo" {
-        match scan_gate.clone().try_acquire_owned() {
+        match admit_scan(&req, scan_gate) {
             Ok(permit) => Some(permit),
-            Err(_) => return scan_busy_one(&req),
+            Err(out) => return out,
         }
     } else {
         None

@@ -305,25 +305,38 @@ async fn a_second_txoutsetinfo_is_rejected_while_one_runs() {
         .expect("a fresh scan gate");
     let app = rpc_app(state);
     let (_stop_tx, stop_rx) = tokio::sync::watch::channel(());
-    let (server, mut client) = tokio::io::duplex(4096);
-    tokio::spawn(serve_rpc_connection(
-        server,
-        app,
-        RPC_WRITE_TIMEOUT,
-        RPC_MIN_DRAIN_RATE,
-        stop_rx,
-    ));
-    let body = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":[]}"#;
-    let head = format!(
-        "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    client.write_all(head.as_bytes()).await.unwrap();
-    client.write_all(body).await.unwrap();
-    let mut answer = Vec::new();
-    client.read_to_end(&mut answer).await.unwrap();
-    let text = String::from_utf8_lossy(&answer);
-    assert!(text.contains("already running"), "{text}");
+    for (body, status, error) in [
+        (
+            &br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":[]}"#[..],
+            "500 Internal Server Error",
+            r#""error":{"code":-32603,"message":"gettxoutsetinfo already running"}"#,
+        ),
+        (
+            br#"{"jsonrpc":"2.0","method":"gettxoutsetinfo","params":1}"#,
+            "200 OK",
+            r#""error":{"code":-32602,"message":"params must be array or object"},"id":null"#,
+        ),
+    ] {
+        let (server, mut client) = tokio::io::duplex(4096);
+        tokio::spawn(serve_rpc_connection(
+            server,
+            app.clone(),
+            RPC_WRITE_TIMEOUT,
+            RPC_MIN_DRAIN_RATE,
+            stop_rx.clone(),
+        ));
+        let head = format!(
+            "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        client.write_all(head.as_bytes()).await.unwrap();
+        client.write_all(body).await.unwrap();
+        let mut answer = Vec::new();
+        client.read_to_end(&mut answer).await.unwrap();
+        let text = String::from_utf8_lossy(&answer);
+        assert!(text.starts_with(&format!("HTTP/1.1 {status}")), "{text}");
+        assert!(text.contains(error), "{text}");
+    }
 }
 
 /// A busy scan must be refused before it parks on the only store permit.
@@ -357,7 +370,6 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
             "id": null,
         })
     );
-    // A 1.x request keeps the busy reply even with bad params.
     let legacy = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":1}"#;
     let response = rpc_post(
         State(state.clone()),
@@ -372,7 +384,7 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
         serde_json::from_slice::<serde_json::Value>(&bytes).expect("json"),
         serde_json::json!({
             "result": null,
-            "error": {"code": -32603, "message": "gettxoutsetinfo already running"},
+            "error": {"code": -32602, "message": "params must be array or object"},
             "id": 1,
         })
     );

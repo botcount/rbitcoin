@@ -6,4 +6,7 @@ Fixed
   treated as a notification and got HTTP 204 with no body. It now gets
   HTTP 200 with the JSON-RPC error and `"id": null`, alone or inside a
   batch, as in Bitcoin Core (bitcoin/bitcoin#36758). Only a valid request
-  without an `id` is a notification. 1.x replies are unchanged.
+  without an `id` is a notification. While another `gettxoutsetinfo`
+  runs, a `gettxoutsetinfo` with bad `params` now gets the params error
+  instead of `gettxoutsetinfo already running`, in 1.x too, as Core
+  rejects them at parse time. A call that parsed still gets the busy reply.
