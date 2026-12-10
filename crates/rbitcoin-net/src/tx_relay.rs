@@ -3333,12 +3333,6 @@ impl MempoolHub {
     /// at tip. Not the orphanage, which can hold any witness of a txid (Core
     /// `AlreadyHaveTx` never asks it by txid). Busy write → `false`.
     pub fn try_contains(&self, txid: &Txid) -> bool {
-        self.try_contains_live(txid) || self.confirmed_at_tip(txid)
-    }
-
-    /// [`Self::try_contains`] without the store: live graph or
-    /// recent-confirmed ring. Never waits, so a session task may call it.
-    pub(crate) fn try_contains_live(&self, txid: &Txid) -> bool {
         if self
             .inner
             .try_read()
@@ -3347,30 +3341,19 @@ impl MempoolHub {
         {
             return true;
         }
-        self.recent_confirmed
+        if self
+            .recent_confirmed
             .try_lock()
             .ok()
             .is_some_and(|r| r.contains_txid(txid))
-    }
-
-    /// Class A at tip. Store IO when the tx index is on.
-    fn confirmed_at_tip(&self, txid: &Txid) -> bool {
+        {
+            return true;
+        }
         self.query
             .tx_fk_by_txid_tip(&txid.to_byte_array())
             .ok()
             .flatten()
             .is_some()
-    }
-
-    /// The txids of `txids` that are Class A at tip, for a txid `inv`. Store
-    /// IO, so the caller is on the blocking pool, never on a Tokio worker.
-    pub(crate) fn txids_confirmed_at_tip(&self, txids: &[Txid]) -> HashSet<Txid> {
-        crate::reactor::assert_not_reactor("txid inv store lookup");
-        txids
-            .iter()
-            .copied()
-            .filter(|txid| self.confirmed_at_tip(txid))
-            .collect()
     }
 
     pub fn get_tx(&self, txid: &Txid) -> Option<Transaction> {

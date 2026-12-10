@@ -9823,6 +9823,138 @@ async fn txid_inv_store_lookups_skip_a_wtxidrelay_peer() {
     assert_eq!(store.sample_reset_tip_txid_lookups(), 0, "relay off");
 }
 
+/// Every header-decode permit, so a job that waits for one cannot start.
+async fn hold_header_permits() -> tokio::sync::OwnedSemaphorePermit {
+    let permits = u32::try_from(rbitcoin_net::msg_decode::ctrl_decode_permits()).unwrap();
+    rbitcoin_net::msg_decode::ctrl_decode_semaphore()
+        .clone()
+        .acquire_many_owned(permits)
+        .await
+        .expect("ctrl decode permits")
+}
+
+/// A mempool tx that confirms while a txid `inv` is classified is not asked
+/// for. With tx relay off the confirmed tx is not in the recent-confirmed
+/// ring, so only a store read at the decision finds it (Core `AlreadyHaveTx`
+/// reads the coins view by txid at that point). The peer has the `relay`
+/// permission, so its announcements are classified though relay is off. The
+/// block connects while the header-decode permits are held, after the inv
+/// was read.
+#[tokio::test]
+async fn txid_inv_skips_a_tx_that_confirms_while_relay_is_off() {
+    use bitcoin::{Amount, OutPoint, Sequence, Transaction, TxIn, TxOut, Txid, Witness};
+
+    let (_dir, hub) = relay_hub("txid-inv-confirms-relay-off");
+    hub.confirm_empty_regtest(101).unwrap();
+    let mp = hub.mempool().unwrap();
+    let cb = hub
+        .query
+        .reconstruct_block_at_height(Height(1))
+        .unwrap()
+        .txdata[0]
+        .compute_txid();
+    let tx = Transaction {
+        version: bitcoin::transaction::Version::TWO,
+        lock_time: bitcoin::absolute::LockTime::ZERO,
+        input: vec![TxIn {
+            previous_output: OutPoint { txid: cb, vout: 0 },
+            script_sig: ScriptBuf::new(),
+            sequence: Sequence::MAX,
+            witness: Witness::new(),
+        }],
+        output: vec![TxOut {
+            value: Amount::from_sat(49_9999_0000),
+            script_pubkey: ScriptBuf::from_bytes(vec![0x51]),
+        }],
+    };
+    let confirming = tx.compute_txid();
+    mp.admit(&tx).expect("mature coinbase spend");
+    mp.set_relay_enabled(false);
+    let unknown = Txid::from_byte_array([0x94; 32]);
+    let block = rbitcoin_consensus::mine_regtest_paying(
+        hub.tip_hash().unwrap(),
+        hub.tip_header().unwrap().time.saturating_add(1),
+        hub.tip_height().unwrap().saturating_add(1),
+        ScriptBuf::from_bytes(vec![0x51]),
+        vec![tx],
+    );
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    peers.set_relay_perm(true);
+    let peer = preferred_peer(&peers, 6);
+    assert!(!peer.wtxid_relay());
+    let hub = hub.into_arc();
+
+    let held = hold_header_permits().await;
+    let task_hub = Arc::clone(&hub);
+    let (out_tx, mut rx) = peer_out_channel();
+    let inv = tokio::spawn(async move {
+        let mut follow = PeerFollowState::new();
+        on_inv(
+            &task_hub,
+            &out_tx,
+            &mut follow,
+            Some(&peer),
+            &[
+                Inventory::Transaction(unknown),
+                Inventory::Transaction(confirming),
+            ],
+        )
+        .await
+        .unwrap();
+    });
+    tokio::task::yield_now().await;
+    let connect_hub = Arc::clone(&hub);
+    std::thread::spawn(move || connect_hub.accept_block(block))
+        .join()
+        .unwrap()
+        .expect("block with the mempool tx");
+    assert!(!hub.mempool().unwrap().contains(&confirming));
+    drop(held);
+    inv.await.unwrap();
+    assert_eq!(
+        sole_getdata(&mut rx),
+        vec![Inventory::WitnessTransaction(unknown)],
+        "the confirmed tx is not asked"
+    );
+}
+
+/// The store reads of a txid `inv` do not wait for a header-decode permit,
+/// so a full tx inv does not hold one for its whole scan.
+#[tokio::test]
+async fn txid_inv_does_not_wait_for_a_header_decode_permit() {
+    use bitcoin::Txid;
+
+    let (_dir, hub) = relay_hub("txid-inv-no-header-permit");
+    let hub = hub.into_arc();
+    let peers = rbitcoin_net::peers::PeerHub::new();
+    let peer = preferred_peer(&peers, 7);
+    assert!(!peer.wtxid_relay());
+    let first = Txid::from_byte_array([0x95; 32]);
+    let held = hold_header_permits().await;
+    let (out_tx, mut rx) = peer_out_channel();
+    let mut follow = PeerFollowState::new();
+    let _ = hub.query.store().sample_reset_tip_txid_lookups();
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        on_inv(
+            &hub,
+            &out_tx,
+            &mut follow,
+            Some(&peer),
+            &[Inventory::Transaction(first)],
+        ),
+    )
+    .await
+    .expect("a txid inv does not wait for a header-decode permit")
+    .unwrap();
+    assert_eq!(hub.query.store().sample_reset_tip_txid_lookups(), 1);
+    assert_eq!(
+        sole_getdata(&mut rx),
+        vec![Inventory::WitnessTransaction(first)]
+    );
+    drop(held);
+}
+
 /// Core `HaveTxFromPeer` / `MaybeAddOrphanResolutionCandidate`: repeat WTx INVs
 /// for a parked orphan from an existing announcer skip parent scanning, mempool
 /// write locks, and parent scheduling, while genuinely new announcers are still

@@ -1,7 +1,9 @@
 Fixed
 
-- **A txid `inv` no longer reads the store on a Tokio worker.** For a peer
-  without `wtxidrelay`, the check whether an announced txid is already
-  confirmed read the transaction table on the peer session task. Those reads
-  now run as one job per `inv` on the blocking pool, as block `inv` lookups
-  do. Announcement order, dedupe, relay and punishments are unchanged.
+- **A txid `inv` no longer reads the store on a Tokio worker.** The check
+  whether an announced txid is already confirmed read the transaction table
+  on the peer session task. An `inv` with a txid item is now classified as
+  one job per message on the blocking pool, without a decode permit, and the
+  store is read at the decision, so a tx that confirms meanwhile is not
+  asked for. Announcement order, dedupe, relay and punishments are
+  unchanged.
