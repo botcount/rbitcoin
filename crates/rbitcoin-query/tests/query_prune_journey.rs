@@ -2126,6 +2126,8 @@ fn spill_file_roundtrip_reads_the_row_and_rejects_a_short_row() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// `Fk(1)` is not allocated, so there is no height row. Prune mode reports
+/// that as `Pruned { height: 0 }`, the empty-fence fallback.
 fn missing_input() -> TxRecord {
     TxRecord {
         txid: [0u8; 32],
@@ -2199,10 +2201,20 @@ fn keep_sync_refuses_a_missing_file_when_the_window_is_the_tip() {
     q.store().txs.clear_durable_seqsigwit().unwrap();
     assert!(q.store().txs.seqsigwit_stem_needs_release());
     q.set_pruneheight(Some(Height(0))).unwrap();
-    let path = q.store().path().join("seqsigwit.keep/1.ssw");
-    let _ = std::fs::remove_file(&path);
+    // Connect ran with prune off, so the tip keep file was never written.
+    let path = q.seqsigwit_spill_file(1).unwrap();
+    assert!(!path.is_file(), "{}", path.display());
     let err = q.release_pruned_seqsigwit_stem().unwrap_err();
-    assert!(err.to_string().contains("seqsigwit.keep/1.ssw") || err.to_string().contains("os error"), "{err}");
+    match err {
+        StoreError::Io { path, .. } => {
+            assert!(
+                path.ends_with("seqsigwit.keep/1.ssw"),
+                "{}",
+                path.display()
+            );
+        }
+        other => panic!("expected the tip keep open to fail, got {other:?}"),
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
