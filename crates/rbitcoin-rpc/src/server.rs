@@ -1242,6 +1242,9 @@ fn scan_busy_one(req: &serde_json::Value) -> OneOut {
         Ok(env) => env,
         Err(out) => return out,
     };
+    if let Err(err) = parse_params(req) {
+        return invalid_request_reply(&env, err);
+    }
     error_reply(
         &env,
         serde_json::json!({

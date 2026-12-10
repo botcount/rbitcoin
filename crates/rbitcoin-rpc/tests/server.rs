@@ -339,6 +339,24 @@ async fn a_busy_scan_is_rejected_before_the_store_budget() {
         .clone()
         .try_acquire_owned()
         .expect("a fresh scan gate");
+    let malformed = br#"{"jsonrpc":"2.0","method":"gettxoutsetinfo","params":1}"#;
+    let response = rpc_post(
+        State(state.clone()),
+        axum::extract::Request::new(Body::from(malformed.as_slice())),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .expect("malformed body");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).expect("json"),
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "error": {"code": -32602, "message": "params must be array or object"},
+            "id": null,
+        })
+    );
     let body = br#"{"jsonrpc":"1.0","id":1,"method":"gettxoutsetinfo","params":[]}"#;
     let response = tokio::time::timeout(
         std::time::Duration::from_secs(2),
