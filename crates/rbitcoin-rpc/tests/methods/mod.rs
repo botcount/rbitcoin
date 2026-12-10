@@ -353,6 +353,22 @@ fn decode_rpc_subset() {
     assert!(anchor.get("witness_version").is_none(), "{anchor}");
     assert!(anchor.get("witness_program").is_none(), "{anchor}");
 
+    let v16 = "bcrt1sx6p8njlx7h9mc2agz4yg82dzne23050ncq72cneeecez2pst8mahn8xecsf8g6hzx94420";
+    let program =
+        "368279cbe6f5cbbc2ba8154883a9a29e5517d1f3c03cac4f39ce3225060b3efb799cd9c412746ae2";
+    let unknown = dispatch(&ctx, "validateaddress", vec![json!(v16)]).unwrap();
+    assert_eq!(
+        unknown,
+        json!({
+            "isvalid": true,
+            "address": v16,
+            "scriptPubKey": format!("6028{program}"),
+            "iswitness": true,
+            "witness_version": 16,
+            "witness_program": program,
+        })
+    );
+
     let still_never = dispatch(&ctx, "createrawtransaction", vec![]).unwrap_err();
     assert_eq!(still_never["code"], ERR_METHOD_NOT_FOUND);
 }

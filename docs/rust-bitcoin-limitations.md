@@ -237,6 +237,8 @@ untrusted blocks the way Core does will, if it uses the obvious helper.
   pull-based decoder (`UnsupportedSegwitFlag` at the `SegwitFlag` state).
   Block parsers then fail the block before the consensus check that
   rejects an input-less transaction.
+  rust-bitcoin also encodes an empty vin with the marker and flag 1 (12
+  bytes). `wire::encode_tx` writes Core's 10 bytes for RPC output.
   **Ask:** decode flag 0 as that 10-byte transaction. Encoding can keep
   refusing to emit flag 0. **Title:** "Decode segwit flag 0 as Core's
   empty transaction."
