@@ -1,5 +1,6 @@
 //! Tx table unit tests.
 mod bounds;
+mod head_bounds;
 mod publish;
 
 use rbitcoin_primitives::{read_uleb128, write_uleb128, Fk};
