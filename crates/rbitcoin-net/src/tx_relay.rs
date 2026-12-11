@@ -1258,10 +1258,6 @@ pub enum AcceptPath {
 }
 
 impl AcceptPath {
-    fn defer_trim(self) -> bool {
-        self.tentative().is_some()
-    }
-
     /// The admit that holds a member this path commits until it settles.
     fn tentative(self) -> Option<Tentative> {
         match self {
@@ -1283,8 +1279,14 @@ impl AcceptPath {
 /// 1p1c pair. Its members are tentative
 /// until [`MempoolHub::settle`]. Core runs each of these under `cs_main`, so
 /// no other submit sees a member before the admit is done.
+///
+/// Every member it commits takes the admit's one accept time, as Core's
+/// `ProcessNewPackage` reads `GetTime()` once for the whole package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tentative(u64);
+pub struct Tentative {
+    id: u64,
+    accept_secs: u64,
+}
 
 /// Settles an admit when dropped, including when its task unwinds.
 ///
@@ -3944,10 +3946,16 @@ impl MempoolHub {
         body: Arc<Transaction>,
         mut prep: rbitcoin_mempool::PreparedAdmit,
         utxo: &impl UtxoProvider,
-        defer_trim: bool,
+        admit: Option<Tentative>,
         sample: &SampledCoins,
     ) -> CommitOutcome {
         let tx: &Transaction = &body;
+        // A member of a tentative admit trims with the admit and takes its
+        // accept time. A restored conflict keeps its own.
+        let defer_trim = admit.is_some();
+        if let Some(admit) = admit {
+            prep.keep_accept_secs.get_or_insert(admit.accept_secs);
+        }
         let tip = if self.sampled_coins_fresh(g, tx, utxo, sample) {
             if let Err(e) = Self::apply_sampled_coins(tx, &mut prep, sample) {
                 return CommitOutcome::err(e);
@@ -4130,7 +4138,7 @@ impl MempoolHub {
             let mut g = self.lock_write();
             g.last_accept_stages = stages;
             let committed =
-                self.commit_rechecked(&mut g, body, prep, utxo, path.defer_trim(), &sample);
+                self.commit_rechecked(&mut g, body, prep, utxo, path.tentative(), &sample);
             self.note_committed(&mut g, tx, origin, &committed.result);
             if let Some(admit) = path.tentative() {
                 Self::hold_committed(&mut g, admit, &committed.result);
@@ -4384,7 +4392,8 @@ impl MempoolHub {
         let body_p = Arc::new(parent.clone());
         let parent_commit = {
             let mut g = self.lock_write();
-            let committed = self.commit_rechecked(&mut g, body_p, prep_p, utxo, true, &sample_p);
+            let committed =
+                self.commit_rechecked(&mut g, body_p, prep_p, utxo, Some(admit), &sample_p);
             self.note_committed(&mut g, parent, origin.pair_parent(), &committed.result);
             Self::hold_committed(&mut g, admit, &committed.result);
             committed
@@ -4420,7 +4429,8 @@ impl MempoolHub {
         let body_c = Arc::new(child.clone());
         let child_commit = {
             let mut g = self.lock_write();
-            let committed = self.commit_rechecked(&mut g, body_c, prep_c, utxo, true, &sample_c);
+            let committed =
+                self.commit_rechecked(&mut g, body_c, prep_c, utxo, Some(admit), &sample_c);
             self.note_committed(&mut g, child, origin, &committed.result);
             Self::hold_committed(&mut g, admit, &committed.result);
             committed
@@ -4673,7 +4683,7 @@ impl MempoolHub {
             let utxo = hub.utxo_provider();
             let sample = hub.sample_chain_coins(&tx_c, &utxo);
             let mut g = hub.lock_write();
-            hub.commit_rechecked(&mut g, tx_c, prep, &utxo, false, &sample)
+            hub.commit_rechecked(&mut g, tx_c, prep, &utxo, None, &sample)
         })
         .await;
         match committed.result {
@@ -4718,7 +4728,7 @@ impl MempoolHub {
         let body = Arc::new(tx.clone());
         let committed = {
             let mut g = self.lock_write();
-            self.commit_rechecked(&mut g, body, prep, utxo, false, &sample)
+            self.commit_rechecked(&mut g, body, prep, utxo, None, &sample)
         };
         match committed.result {
             Ok(r) => Ok((r, committed.prevouts)),
@@ -5609,8 +5619,14 @@ impl MempoolHub {
             let utxo = hub.utxo_provider();
             let sample = hub.sample_chain_coins(&parent_c, &utxo);
             let mut g = hub.lock_write();
-            let committed =
-                hub.commit_rechecked(&mut g, Arc::clone(&parent_c), prep_p, &utxo, true, &sample);
+            let committed = hub.commit_rechecked(
+                &mut g,
+                Arc::clone(&parent_c),
+                prep_p,
+                &utxo,
+                Some(admit),
+                &sample,
+            );
             hub.note_committed(&mut g, &parent_c, origin.pair_parent(), &committed.result);
             Self::hold_committed(&mut g, admit, &committed.result);
             committed
@@ -5688,8 +5704,14 @@ impl MempoolHub {
             let utxo = hub.utxo_provider();
             let sample = hub.sample_chain_coins(&child_c, &utxo);
             let mut g = hub.lock_write();
-            let committed =
-                hub.commit_rechecked(&mut g, Arc::clone(&child_c), prep_c, &utxo, true, &sample);
+            let committed = hub.commit_rechecked(
+                &mut g,
+                Arc::clone(&child_c),
+                prep_c,
+                &utxo,
+                Some(admit),
+                &sample,
+            );
             hub.note_committed(&mut g, &child_c, origin, &committed.result);
             Self::hold_committed(&mut g, admit, &committed.result);
             committed
@@ -5824,8 +5846,14 @@ impl MempoolHub {
                 let t_lock = Instant::now();
                 let mut g = hub.lock_write();
                 g.last_accept_stages = stages;
-                let committed =
-                    hub.commit_rechecked(&mut g, Arc::clone(&tx_c), prep, &utxo, true, &sample);
+                let committed = hub.commit_rechecked(
+                    &mut g,
+                    Arc::clone(&tx_c),
+                    prep,
+                    &utxo,
+                    Some(admit),
+                    &sample,
+                );
                 hub.note_committed(&mut g, &tx_c, TxOrigin::Local, &committed.result);
                 Self::hold_committed(&mut g, admit, &committed.result);
                 let stages = g.last_accept_stages;
@@ -6350,7 +6378,8 @@ impl MempoolHub {
             let committed = {
                 let mut g = self.lock_write();
                 g.last_accept_stages = stages;
-                let committed = self.commit_rechecked(&mut g, body, prep, &utxo, true, &sample);
+                let committed =
+                    self.commit_rechecked(&mut g, body, prep, &utxo, Some(admit), &sample);
                 self.note_committed(&mut g, tx, TxOrigin::Local, &committed.result);
                 Self::hold_committed(&mut g, admit, &committed.result);
                 stages = g.last_accept_stages;
@@ -6992,7 +7021,7 @@ impl MempoolHub {
         let body = Arc::new(tx.clone());
         let committed = {
             let mut g = self.lock_write();
-            self.commit_rechecked(&mut g, body, prep, utxo, false, &sample)
+            self.commit_rechecked(&mut g, body, prep, utxo, None, &sample)
         };
         let prevouts = match committed.result {
             Ok(r) => {
@@ -7269,7 +7298,10 @@ impl MempoolHub {
 
     /// Start an admit whose members stay tentative until [`Self::settle`].
     pub fn begin_tentative(&self) -> Tentative {
-        Tentative(self.next_tentative.fetch_add(1, Ordering::Relaxed))
+        Tentative {
+            id: self.next_tentative.fetch_add(1, Ordering::Relaxed),
+            accept_secs: self.relay_now_secs(),
+        }
     }
 
     /// [`Self::begin_tentative`] with a drop guard for an admit on a task.
@@ -7285,7 +7317,7 @@ impl MempoolHub {
     /// `admit` is done: what it left in the pool stays. Wakes the local
     /// broadcasts waiting on one of its members.
     pub fn settle(&self, admit: Tentative) {
-        self.lock_write().settle_tentative(admit.0);
+        self.lock_write().settle_tentative(admit.id);
         self.tentative_settled.notify_waiters();
     }
 
@@ -7302,7 +7334,7 @@ impl MempoolHub {
         committed: &Result<AcceptResult, AcceptError>,
     ) {
         if let Ok(r) = committed {
-            g.hold_tentative(r.txid, admit.0);
+            g.hold_tentative(r.txid, admit.id);
         }
     }
 

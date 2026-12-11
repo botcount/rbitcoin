@@ -4654,6 +4654,56 @@ fn broadcast_replaces_the_conflict_a_failed_package_restores() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Every member of one tentative admit takes the admit's accept time, as
+/// Core's `ProcessNewPackage` reads `GetTime()` once: a clock that ticks
+/// between two member commits does not split the package's relay age.
+#[test]
+fn package_members_share_one_accept_time() {
+    let (_store, q, cbs) = pad_cbs(4);
+    let dir = tmp();
+    let hub = Arc::new(MempoolHub::open(&dir, Arc::clone(&q)).unwrap());
+    hub.set_relay_enabled(true);
+    let start = 1_900_000_000u64;
+
+    // Members committed one by one, as `submitpackage` tries each alone.
+    hub.note_mock_now(start);
+    let admit = hub.begin_tentative();
+    let a = spend_true(cbs[0], 10_000, ScriptBuf::from_bytes(vec![0x51]));
+    hub.accept_tx_defer_trim(&a, admit)
+        .expect("a pays for itself");
+    hub.note_mock_now(start + 1);
+    let b = spend_true(cbs[1], 10_000, ScriptBuf::from_bytes(vec![0x51]));
+    hub.accept_tx_defer_trim(&b, admit)
+        .expect("b pays for itself");
+    hub.settle(admit);
+    assert_eq!(hub.accept_time(&a.compute_wtxid()), Some(start));
+    assert_eq!(hub.accept_time(&b.compute_wtxid()), Some(start));
+
+    // A package admit whose clock ticks between its two commits.
+    hub.note_mock_now(start + 10);
+    let parent = spend_true(cbs[2], 1, ScriptBuf::from_bytes(vec![0x51]));
+    let child = spend_vout(
+        OutPoint::new(parent.compute_txid(), 0),
+        50_0000_0000 - 1 - 50_000,
+    );
+    hub.pause_after_tentative_commit
+        .store(true, Ordering::Release);
+    let hub_pkg = Arc::clone(&hub);
+    let (p, c) = (parent.clone(), child.clone());
+    let pkg = std::thread::spawn(move || block_on(hub_pkg.accept_package_async(vec![p, c])));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !hub.tentative_commit_parked.load(Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "the package did not commit");
+        std::thread::yield_now();
+    }
+    hub.note_mock_now(start + 11);
+    hub.pause_after_tentative_commit
+        .store(false, Ordering::Release);
+    pkg.join().unwrap().expect("the package enters");
+    assert_eq!(hub.accept_time(&parent.compute_wtxid()), Some(start + 10));
+    assert_eq!(hub.accept_time(&child.compute_wtxid()), Some(start + 10));
+}
+
 /// A broadcast whose tx a package already removed waits for that admit to
 /// settle. The conflicts are not back yet, so re-admitting in that window
 /// would take their inputs and drop the restore.
@@ -5696,7 +5746,11 @@ fn submit_package_rpc_admits_cpfp_below_minrelay() {
     let at = hub
         .accept_time(&poor.compute_wtxid())
         .expect("package-admitted parent has an accept time");
-    assert!(hub.accept_time(&sponsored.compute_wtxid()).is_some());
+    assert_eq!(
+        hub.accept_time(&sponsored.compute_wtxid()),
+        Some(at),
+        "package members share one accept time"
+    );
     assert!(!hub.tx_inv_due(&poor.compute_wtxid()));
     hub.note_mock_now(at.saturating_add(30));
     assert!(hub.tx_inv_due(&poor.compute_wtxid()));
