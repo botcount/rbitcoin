@@ -175,6 +175,22 @@ fn milestone_path_compact_skips_a_short_prefix() {
     assert_eq!(p.hash_at(2), Some([3; 32]));
 }
 
+/// A dropped prefix as long as the live tail is copied to the front.
+#[test]
+fn milestone_path_copies_an_equal_prefix() {
+    let mut p = rbitcoin_query::MilestonePath::default();
+    p.note(0, [1; 32]);
+    p.note(1, [2; 32]);
+    p.note(2, [3; 32]);
+    p.note(3, [4; 32]);
+    p.drop_through(1);
+    assert_eq!(p.live_start(), 0, "an equal prefix is copied");
+    assert_eq!(p.hash_at(2), Some([3; 32]));
+    assert_eq!(p.hash_at(3), Some([4; 32]));
+    assert_eq!(p.hash_at(0), None);
+    assert_eq!(p.hash_at(1), None);
+}
+
 /// Empty wants do not read a missing height. An unretained height does not
 /// open the keep file.
 #[test]
