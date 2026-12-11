@@ -575,7 +575,10 @@ fn solution_check_uses_the_txids_it_is_given() {
     txids[1][0] ^= 1;
     let err = validate_signet_block_solution_with_txids(&block, challenge.as_script(), &txids)
         .unwrap_err();
-    assert!(err.to_string().contains("signet solution invalid"), "{err}");
+    assert!(
+        matches!(err, ConsensusError::BadBlock("signet solution invalid")),
+        "{err}"
+    );
 }
 
 /// A txid slice that is not one per transaction is the caller's fault, not
