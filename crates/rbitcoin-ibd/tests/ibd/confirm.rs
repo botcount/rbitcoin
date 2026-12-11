@@ -4062,26 +4062,53 @@ fn write_batch_is_stale_on_height_or_epoch() {
 
 /// The confirm write hands a finished batch to [`DropThread`] and moves on.
 /// Every value is freed on the other thread, and all of them are gone once
-/// the handle is dropped.
+/// the handle is dropped. The hand-off holds one value behind the one being
+/// freed and blocks on the next, so the sender is never further ahead.
 #[test]
 fn a_handed_over_value_is_freed_on_the_drop_thread() {
     use rbitcoin_ibd::ibd::confirm::DropThread;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::thread::{self, ThreadId};
+    use std::time::{Duration, Instant};
 
-    struct Tell(mpsc::Sender<ThreadId>);
+    const N: usize = 5;
+    struct Tell {
+        nth: usize,
+        started: Arc<AtomicUsize>,
+        seen: mpsc::Sender<(ThreadId, usize)>,
+    }
     impl Drop for Tell {
         fn drop(&mut self) {
-            let _ = self.0.send(thread::current().id());
+            // Let the sender get as far ahead as the hand-off allows: the
+            // next value waits and the one after is in the sender's hand.
+            let want = (self.nth + 2).min(N);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while self.started.load(Ordering::SeqCst) < want && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            let ahead = self.started.load(Ordering::SeqCst);
+            let _ = self.seen.send((thread::current().id(), ahead));
         }
     }
-    let (tx, rx) = mpsc::channel();
+    let (seen, rx) = mpsc::channel();
+    let started = Arc::new(AtomicUsize::new(0));
     let freed = DropThread::spawn();
-    for _ in 0..3 {
-        freed.free(Tell(tx.clone()));
+    for nth in 1..=N {
+        started.store(nth, Ordering::SeqCst);
+        freed.free(Tell {
+            nth,
+            started: started.clone(),
+            seen: seen.clone(),
+        });
     }
     drop(freed);
-    let on: Vec<ThreadId> = rx.try_iter().collect();
-    assert_eq!(on.len(), 3);
-    assert!(on.iter().all(|id| *id != thread::current().id()));
+    let got: Vec<(ThreadId, usize)> = rx.try_iter().collect();
+    assert!(got.iter().all(|(id, _)| *id != thread::current().id()));
+    let ahead: Vec<usize> = got.iter().map(|(_, started)| *started).collect();
+    assert_eq!(
+        ahead,
+        [3, 4, 5, 5, 5],
+        "hand-overs started as each is freed"
+    );
 }
