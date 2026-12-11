@@ -4702,6 +4702,7 @@ fn package_members_share_one_accept_time() {
     pkg.join().unwrap().expect("the package enters");
     assert_eq!(hub.accept_time(&parent.compute_wtxid()), Some(start + 10));
     assert_eq!(hub.accept_time(&child.compute_wtxid()), Some(start + 10));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A broadcast whose tx a package already removed waits for that admit to
