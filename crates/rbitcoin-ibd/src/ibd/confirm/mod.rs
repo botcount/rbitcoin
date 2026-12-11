@@ -2655,7 +2655,12 @@ pub fn spawn_confirm_engine(
                         rbitcoin_query::note_confirm(&stats.write_dequeue_ns, deq_ns);
                         // A full slot parks this thread, so the template goes first.
                         drop(template_hold);
+                        let t_free = Instant::now();
                         freed.free(batch);
+                        rbitcoin_query::note_confirm(
+                            &stats.write_free_wait_ns,
+                            t_free.elapsed().as_nanos() as u64,
+                        );
                         let elapsed = t0.elapsed();
                         confirm_thr_stats::add_write_work(&stats, elapsed);
                     }
