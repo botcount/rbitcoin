@@ -1079,8 +1079,8 @@ pub fn rearm_after_reject(
             feed.note_dropped_body(hash);
         }
     }
-    hub.query.set_lookup_taken_hi(hub.tip_height());
-    hub.query.set_lookup_started_hi(hub.tip_height());
+    let gen = hub.query.set_lookup_taken_hi(hub.tip_height());
+    hub.query.set_lookup_started_hi(gen, hub.tip_height());
     if requeue {
         offer_back(hub, prepared);
         feed.notify();
@@ -1200,8 +1200,8 @@ pub fn load_fail_rewind_wave(
     if drop_head && class == ConfirmRejectClass::ConsensusInvalid {
         feed.note_dropped_body(wave[0].1);
     }
-    hub.query.set_lookup_taken_hi(hub.tip_height());
-    hub.query.set_lookup_started_hi(hub.tip_height());
+    let gen = hub.query.set_lookup_taken_hi(hub.tip_height());
+    hub.query.set_lookup_started_hi(gen, hub.tip_height());
     offer_back(hub, prepared);
     feed.notify();
 }
@@ -3507,6 +3507,7 @@ pub fn spawn_confirm_engine(
                         &hub.params,
                         hub.milestone,
                         &wave_h,
+                        taken_gen,
                         max_blocks,
                         max_inputs,
                         &mut undrained,
@@ -3930,18 +3931,20 @@ impl<T: Send + 'static> Drop for DropThread<T> {
 }
 
 /// One lookup batch: wait out a rotating-media write burst, then identity / `create.loc`.
+#[allow(clippy::too_many_arguments)] // call-site args stay unbundled
 fn lookup_bulk_wave(
     query: &rbitcoin_query::Query,
     params: &rbitcoin_consensus::ChainParams,
     milestone: rbitcoin_consensus::Milestone,
     heights: &[u32],
+    gen: u32,
     max_blocks: usize,
     max_inputs: u32,
     undrained: &mut rbitcoin_query::UndrainedCreates,
 ) -> Result<rbitcoin_query::BqResolveWave, rbitcoin_query::ConfirmError> {
     query.store().spindle_wait();
     rbitcoin_query::confirm_bq_resolve_wave_capped(
-        query, params, milestone, heights, max_blocks, max_inputs, undrained,
+        query, params, milestone, heights, gen, max_blocks, max_inputs, undrained,
     )
 }
 

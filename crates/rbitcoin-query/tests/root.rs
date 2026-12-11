@@ -383,22 +383,34 @@ fn lookup_started_hi_none_until_set() {
     let (_dir, q) = temp_query("started-hi");
     assert!(q.lookup_started_hi().is_none());
     assert!(q.class_a_hi().is_none());
-    q.set_lookup_started_hi(Some(4));
+    q.set_lookup_started_hi(q.lookup_taken_gen(), Some(4));
     q.set_class_a_hi(Some(2));
     assert_eq!(q.lookup_started_hi(), Some(4));
     assert_eq!(q.class_a_hi(), Some(2));
-    q.set_lookup_started_hi(None);
+    q.set_lookup_started_hi(q.lookup_taken_gen(), None);
     assert!(q.lookup_started_hi().is_none());
-    q.note_lookup_tiponly_start(12);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 12);
     assert_eq!(q.lookup_started_hi(), Some(12));
-    q.note_lookup_tiponly_start(7);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 7);
     assert_eq!(
         q.lookup_started_hi(),
         Some(12),
         "TipOnly start must never rewind"
     );
-    q.note_lookup_tiponly_start(40);
+    q.note_lookup_tiponly_start(q.lookup_taken_gen(), 40);
     assert_eq!(q.lookup_started_hi(), Some(40));
+}
+
+#[test]
+fn an_older_rearm_does_not_replace_a_newer_started_rewind() {
+    let (_dir, q) = temp_query("started-rearm-order");
+    let older = q.set_lookup_taken_hi(Some(8));
+    let newer = q.set_lookup_taken_hi(Some(3));
+    q.set_lookup_started_hi(newer, Some(3));
+    q.set_lookup_started_hi(older, Some(8));
+    assert_eq!(q.lookup_started_hi(), Some(3));
+    q.note_lookup_tiponly_start(older, 9);
+    assert_eq!(q.lookup_started_hi(), Some(3));
 }
 
 #[test]
