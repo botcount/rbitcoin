@@ -2231,3 +2231,62 @@ fn block_queue_payload_matches_the_enqueued_hash() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Prune mode is on. Nine blocks sit inside the 288-height keep window, so this drops nothing.
+fn tip_in_prune_mode(
+    label: &str,
+) -> (rbitcoin_query::testutil::TempDir, Query, Vec<[u8; 32]>) {
+    let (dir, q) = temp_query(label);
+    q.set_prune_seqsigwit(true).unwrap();
+    let mut hashes = Vec::new();
+    connect_range(&q, Fk::NULL, None, 9, b"pin-fence", &mut hashes);
+    assert_eq!(q.tip_height(), Some(Height(8)));
+    (dir, q, hashes)
+}
+
+fn reopen_at(
+    dir: &rbitcoin_query::testutil::TempDir,
+    q: Query,
+    tip: u32,
+) -> Result<Query, QueryError> {
+    q.store().sync_spend_durable(tip).unwrap();
+    q.flush_for_shutdown().unwrap();
+    drop(q);
+    Query::open_or_create_tiny(dir.path())
+}
+
+/// A pin whose height is the tip names that block, so open keeps it.
+#[test]
+fn seqsigwit_pin_at_the_tip_stays() {
+    let (dir, q, hashes) = tip_in_prune_mode("pin-at-tip");
+    let tip = q.tip_height().unwrap().0;
+    assert_eq!(tip, 8);
+    q.publish_seqsigwit_pin(tip, hashes[tip as usize]).unwrap();
+    let q = reopen_at(&dir, q, tip).expect("a pin at the tip stays");
+    assert_eq!(q.tip_height(), Some(Height(tip)));
+    assert!(q.seqsigwit_pin_contains(tip));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// With the stem cut, the keep check starts at the fence. A missing file
+/// at that single tip height fails open.
+#[test]
+fn open_requires_the_keep_file_when_the_window_is_only_the_tip() {
+    let (dir, q, _hashes) = tip_in_prune_mode("keep-only-tip");
+    let tip = q.tip_height().unwrap().0;
+    assert_eq!(tip, 8);
+    assert_eq!(q.store().txs.seqsigwit_loc.count(), 0);
+    q.persist_pruneheight(tip - 1).unwrap();
+    let path = q.seqsigwit_spill_file(tip).unwrap();
+    assert!(path.is_file(), "{}", path.display());
+    std::fs::remove_file(&path).unwrap();
+    let err = match reopen_at(&dir, q, tip) {
+        Ok(_) => panic!("open skipped the tip keep file"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(err, StoreError::Corrupt("seqsigwit window miss")),
+        "{err:?}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
