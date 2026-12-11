@@ -4079,12 +4079,21 @@ fn a_handed_over_value_is_freed_on_the_drop_thread() {
     }
     impl Drop for Tell {
         fn drop(&mut self) {
-            // The first value holds the drop thread and gives the sender
-            // time to hand over a third. A blocked sender cannot be seen, so
-            // this waits for the return that must not come.
-            let until = Instant::now() + Duration::from_millis(100);
-            while self.first && self.handed.load(Ordering::SeqCst) < 3 && Instant::now() < until {
-                thread::yield_now();
+            // The first value holds the drop thread until the second
+            // hand-over returns, which the slot allows. Then it gives the
+            // sender time to hand over a third. A blocked sender cannot be
+            // seen, so that part waits for the return that must not come.
+            for (nth, wait) in [
+                (2, Duration::from_secs(10)),
+                (3, Duration::from_millis(100)),
+            ] {
+                let until = Instant::now() + wait;
+                while self.first
+                    && self.handed.load(Ordering::SeqCst) < nth
+                    && Instant::now() < until
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
             }
             let handed = self.handed.load(Ordering::SeqCst);
             let _ = self.seen.send((thread::current().id(), handed));
@@ -4105,8 +4114,8 @@ fn a_handed_over_value_is_freed_on_the_drop_thread() {
     let got: Vec<(ThreadId, usize)> = rx.try_iter().collect();
     assert_eq!(got.len(), 3);
     assert!(got.iter().all(|(id, _)| *id != thread::current().id()));
-    assert!(
-        got[0].1 < 3,
-        "the third hand-over returned while the first was being freed"
+    assert_eq!(
+        got[0].1, 2,
+        "while the first was being freed, the second hand-over returned and the third did not"
     );
 }
