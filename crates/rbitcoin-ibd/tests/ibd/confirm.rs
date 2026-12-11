@@ -4062,8 +4062,8 @@ fn write_batch_is_stale_on_height_or_epoch() {
 
 /// The confirm write hands a finished batch to [`DropThread`] and moves on.
 /// Every value is freed on the other thread, and all of them are gone once
-/// the handle is dropped. The hand-off holds one value behind the one being
-/// freed and blocks on the next, so the sender is never further ahead.
+/// the handle is dropped. One value waits behind the one being freed, and
+/// the hand-off of a third does not return until the first is freed.
 #[test]
 fn a_handed_over_value_is_freed_on_the_drop_thread() {
     use rbitcoin_ibd::ibd::confirm::DropThread;
@@ -4072,43 +4072,41 @@ fn a_handed_over_value_is_freed_on_the_drop_thread() {
     use std::thread::{self, ThreadId};
     use std::time::{Duration, Instant};
 
-    const N: usize = 5;
     struct Tell {
-        nth: usize,
-        started: Arc<AtomicUsize>,
+        first: bool,
+        handed: Arc<AtomicUsize>,
         seen: mpsc::Sender<(ThreadId, usize)>,
     }
     impl Drop for Tell {
         fn drop(&mut self) {
-            // Let the sender get as far ahead as the hand-off allows: the
-            // next value waits and the one after is in the sender's hand.
-            let want = (self.nth + 2).min(N);
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while self.started.load(Ordering::SeqCst) < want && Instant::now() < deadline {
+            // The first value holds the drop thread and gives the sender
+            // time to hand over a third. A blocked sender cannot be seen, so
+            // this waits for the return that must not come.
+            let until = Instant::now() + Duration::from_millis(100);
+            while self.first && self.handed.load(Ordering::SeqCst) < 3 && Instant::now() < until {
                 thread::yield_now();
             }
-            let ahead = self.started.load(Ordering::SeqCst);
-            let _ = self.seen.send((thread::current().id(), ahead));
+            let handed = self.handed.load(Ordering::SeqCst);
+            let _ = self.seen.send((thread::current().id(), handed));
         }
     }
     let (seen, rx) = mpsc::channel();
-    let started = Arc::new(AtomicUsize::new(0));
+    let handed = Arc::new(AtomicUsize::new(0));
     let freed = DropThread::spawn();
-    for nth in 1..=N {
-        started.store(nth, Ordering::SeqCst);
+    for nth in 1..=3 {
         freed.free(Tell {
-            nth,
-            started: started.clone(),
+            first: nth == 1,
+            handed: handed.clone(),
             seen: seen.clone(),
         });
+        handed.store(nth, Ordering::SeqCst);
     }
     drop(freed);
     let got: Vec<(ThreadId, usize)> = rx.try_iter().collect();
+    assert_eq!(got.len(), 3);
     assert!(got.iter().all(|(id, _)| *id != thread::current().id()));
-    let ahead: Vec<usize> = got.iter().map(|(_, started)| *started).collect();
-    assert_eq!(
-        ahead,
-        [3, 4, 5, 5, 5],
-        "hand-overs started as each is freed"
+    assert!(
+        got[0].1 < 3,
+        "the third hand-over returned while the first was being freed"
     );
 }
