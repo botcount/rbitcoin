@@ -116,7 +116,8 @@ pub struct WriteStageSample {
     pub dequeue_ms: u64,
     pub dequeue_ns: u64,
     /// Hand-off of the written batch to `ibd-confirm-drop`, which parks on
-    /// a full slot (`free_wait=`)
+    /// a full slot. It is the free itself if that thread did not start
+    /// (`free_wait=`)
     pub free_wait_ms: u64,
     pub free_wait_ns: u64,
     /// Live filter and tweak put (`idx_put=`)
