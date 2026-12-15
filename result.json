@@ -1,23 +1,23 @@
 {
- "sha": "9d5db6bceb9b8e6992cd0abf7e191213ce2ffe1f",
+ "sha": "2f116459bcf7ab6d6447b1e77c767c7c895a44bd",
  "ok": true,
  "failed": [],
  "warn": [
   "commit trailer"
  ],
- "secs": 153,
+ "secs": 254,
  "stages": [
   {
    "name": "fetch",
    "ok": true,
-   "secs": 3,
+   "secs": 6,
    "lines": [],
-   "note": "3 commit(s) on master~7, 9 files"
+   "note": "3 commit(s) on master~0, 9 files"
   },
   {
    "name": "fmt",
    "ok": true,
-   "secs": 4,
+   "secs": 5,
    "lines": [],
    "note": ""
   },
@@ -31,7 +31,7 @@
   {
    "name": "qc scripts",
    "ok": true,
-   "secs": 25,
+   "secs": 26,
    "lines": [],
    "note": ""
   },
@@ -45,37 +45,45 @@
    "note": ""
   },
   {
+   "name": "commit identity",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "no lyberry.com in author, committer or message"
+  },
+  {
    "name": "commit trailer",
    "ok": null,
    "secs": 0,
    "lines": [
-    "9d5db6bce: has a Claude co-author trailer; Muse commits credit Muse only",
-    "8425566b1: has a Claude co-author trailer; Muse commits credit Muse only",
-    "26231d4e8: has a Claude co-author trailer; Muse commits credit Muse only"
+    "2f116459b: has a Claude co-author trailer; Muse commits credit Muse only",
+    "297b22796: has a Claude co-author trailer; Muse commits credit Muse only",
+    "ccacd0062: has a Claude co-author trailer; Muse commits credit Muse only"
    ],
    "note": "PR open: do not rewrite pushed commits; new commits need the trailer"
   },
   {
    "name": "clippy -D warnings",
    "ok": true,
-   "secs": 11,
+   "secs": 23,
    "lines": [
-    "    Checking rbitcoin-electrum v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-electrum)",
+    "    Checking rbitcoin-ibd v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-ibd)",
+    "    Checking rbitcoin-sv2 v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-sv2)",
     "    Checking rbitcoin-esplora v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-esplora)",
     "    Checking rbitcoin-node v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-node)",
     "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.48s"
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.92s"
    ],
    "note": ""
   },
   {
    "name": "doc",
    "ok": true,
-   "secs": 4,
+   "secs": 24,
    "lines": [
-    " Documenting rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-test)",
-    "    Checking rbitcoin-test v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-test)",
-    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.22s",
+    " Documenting rbitcoin-rpc v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-rpc)",
+    " Documenting rbitcoin-ibd v0.10.99 (/var/cache/private/muse-build/src/pr-2463/crates/rbitcoin-ibd)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.24s",
     "   Generated /var/cache/muse-build/target/pr-2463/doc/rbitcoin_bench/index.html and 17 other files"
    ],
    "note": ""
@@ -83,21 +91,21 @@
   {
    "name": "crap (cc of new/grown fns)",
    "ok": true,
-   "secs": 0,
+   "secs": 1,
    "lines": [],
    "note": ""
   },
   {
    "name": "cargo test --workspace",
    "ok": true,
-   "secs": 104,
+   "secs": 163,
    "lines": [
-    "6190 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+    "6294 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
    ],
-   "note": "6190 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   "note": "6294 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
   }
  ],
- "base": "845b43746398c74a2f795171090a4117e00a4f9b",
- "behind": 7,
+ "base": "fb82279dfa19966a75655ffdb8b7ceef3b7d7cf8",
+ "behind": 0,
  "sandbox": true
 }
