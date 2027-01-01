@@ -249,7 +249,8 @@ What LND's startup check actually reads (current `chainreg/taproot_check.go`):
    It calls `getdeploymentinfo`.
 3. `deployments.taproot` is present (buried, same object as
    `getdeploymentinfo`). LND treats the key as support. It also accepts
-   `script_flags` containing `TAPROOT`, which the reply lists too.
+   `script_flags` containing `TAPROOT`, which the reply also lists, except
+   while the tip is one of Core's script-flag exception blocks.
 
 `getnetworkinfo.version` defaults to `190000`. LND's health check uses
 `uptime` when that integer is at least `150000`, which it is. Raising the
