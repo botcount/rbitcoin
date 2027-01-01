@@ -1,0 +1,110 @@
+{
+ "sha": "87b43d524c84ca8971d77dae970fb9bb4f67108f",
+ "ok": true,
+ "failed": [],
+ "warn": [
+  "changelog",
+  "commit trailer"
+ ],
+ "secs": 231,
+ "stages": [
+  {
+   "name": "fetch",
+   "ok": true,
+   "secs": 3,
+   "lines": [],
+   "note": "1 commit(s) on master~0, 3 files"
+  },
+  {
+   "name": "fmt",
+   "ok": true,
+   "secs": 5,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "metadata --locked",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "qc scripts",
+   "ok": true,
+   "secs": 5,
+   "lines": [],
+   "note": ""
+  },
+  {
+   "name": "changelog",
+   "ok": null,
+   "secs": 0,
+   "lines": [
+    "no changelog.d/*.md entry (CONTRIBUTING: one file per pull)"
+   ],
+   "note": ""
+  },
+  {
+   "name": "commit identity",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "no lyberry.com in author, committer or message"
+  },
+  {
+   "name": "commit trailer",
+   "ok": null,
+   "secs": 0,
+   "lines": [
+    "87b43d524: has a Claude co-author trailer; Muse commits credit Muse only"
+   ],
+   "note": "PR open: do not rewrite pushed commits; new commits need the trailer"
+  },
+  {
+   "name": "clippy -D warnings",
+   "ok": true,
+   "secs": 42,
+   "lines": [
+    "    Checking rbitcoin-sv2 v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-sv2)",
+    "    Checking rbitcoin-electrum v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-electrum)",
+    "    Checking rbitcoin-esplora v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-esplora)",
+    "    Checking rbitcoin-node v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-node)",
+    "    Checking rbitcoin-test v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.86s"
+   ],
+   "note": ""
+  },
+  {
+   "name": "doc",
+   "ok": true,
+   "secs": 15,
+   "lines": [
+    " Documenting rbitcoin-test v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-test)",
+    "    Checking rbitcoin-test v0.11.99 (/var/cache/private/muse-build/src/pr-3202/crates/rbitcoin-test)",
+    "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.90s",
+    "   Generated /var/cache/muse-build/target/pr-3202/doc/rbitcoin_bench/index.html and 18 other files"
+   ],
+   "note": ""
+  },
+  {
+   "name": "crap (cc)",
+   "ok": true,
+   "secs": 0,
+   "lines": [],
+   "note": "no touched crate"
+  },
+  {
+   "name": "cargo test --workspace",
+   "ok": true,
+   "secs": 154,
+   "lines": [
+    "4608 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+   ],
+   "note": "4608 passed, 2 failed, 5 ignored (1 need sudo/root, cannot run in the sandbox: outbound_full_relay_refills_to_max_outbound; upstream CI runs them)"
+  }
+ ],
+ "base": "dfce238e9132c60be1ffad3096fa8295148f5c3a",
+ "behind": 0,
+ "sandbox": true
+}
