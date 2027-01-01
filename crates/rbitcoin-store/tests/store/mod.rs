@@ -2388,44 +2388,52 @@ fn split_store_refuses_hot_leftovers_and_dual_copies() {
     );
 
     // A start without the flag after the manual move creates nothing, so the
-    // next start with it opens.
-    let root = tmp();
-    let (hot, cold) = (root.join("hot"), root.join("cold"));
-    let s = Store::create_tiny(&hot).unwrap();
-    let item = coinbase_item([7u8; 32], vec![OutputRecord::unspent(1, vec![0x51])]);
-    s.txs
-        .put_full_batch_indexed(std::slice::from_ref(&item), true)
-        .unwrap();
-    s.txs.sync_class_a_named(s.txs.count()).unwrap();
-    s.flush().unwrap();
-    drop(s);
-    std::fs::create_dir_all(&cold).unwrap();
-    let moved = [
-        "seqsigwit.body",
-        "seqsigwit.loc",
-        "seqsigwit.off",
-        "seqsigwit.loc.ovf",
-        "txstat.body",
-        "txstat.ovf",
-        "txstat.blk",
-        "input.loc",
-        "input.off",
-        "input.body",
-    ]
-    .into_iter()
-    .filter(|name| hot.join(name).exists())
-    .collect::<Vec<_>>();
-    for name in &moved {
-        std::fs::rename(hot.join(name), cold.join(name)).unwrap();
+    // next start with it opens. The same on a pruned datadir.
+    for pruned in [false, true] {
+        let root = tmp();
+        let (hot, cold) = (root.join("hot"), root.join("cold"));
+        let s = Store::create_tiny(&hot).unwrap();
+        let item = coinbase_item([7u8; 32], vec![OutputRecord::unspent(1, vec![0x51])]);
+        s.txs
+            .put_full_batch_indexed(std::slice::from_ref(&item), true)
+            .unwrap();
+        s.txs.sync_class_a_named(s.txs.count()).unwrap();
+        s.flush().unwrap();
+        drop(s);
+        if pruned {
+            std::fs::write(hot.join("seqsigwit.prune"), []).unwrap();
+        }
+        std::fs::create_dir_all(&cold).unwrap();
+        let moved = [
+            "seqsigwit.body",
+            "seqsigwit.loc",
+            "seqsigwit.off",
+            "seqsigwit.loc.ovf",
+            "txstat.body",
+            "txstat.ovf",
+            "txstat.blk",
+            "input.loc",
+            "input.off",
+            "input.body",
+        ]
+        .into_iter()
+        .filter(|name| hot.join(name).exists())
+        .collect::<Vec<_>>();
+        for name in &moved {
+            std::fs::rename(hot.join(name), cold.join(name)).unwrap();
+        }
+        Store::open_tiny(&hot)
+            .err()
+            .expect("must refuse a moved witness stem");
+        for name in &moved {
+            assert!(
+                !hot.join(name).exists(),
+                "{name} created by a refused open, pruned={pruned}"
+            );
+        }
+        let s = Store::open_layout(StoreLayout::tiny(&hot).with_cold_dir(&cold)).unwrap();
+        assert_eq!(s.txs.count(), 1);
     }
-    Store::open_tiny(&hot)
-        .err()
-        .expect("must refuse a moved witness stem");
-    for name in &moved {
-        assert!(!hot.join(name).exists(), "{name} created by a refused open");
-    }
-    let s = Store::open_layout(StoreLayout::tiny(&hot).with_cold_dir(&cold)).unwrap();
-    assert_eq!(s.txs.count(), 1);
 
     // 3. blockfilter left in hot and sp_tweaks in both dirs.
     let root = tmp();
