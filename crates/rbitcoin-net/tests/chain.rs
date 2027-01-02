@@ -1352,7 +1352,7 @@ fn held_branch_arc_sharing_single_leaf_walk_unrankable_child_and_missing_parents
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn accept_received_block_async_connects_off_worker() {
+async fn accept_submitted_block_async_connects_off_worker() {
     let (_dir, hub) = tmp_hub();
     let hub = ChainHub::into_arc(hub);
     let task = tokio::spawn(async move {
@@ -1362,7 +1362,7 @@ async fn accept_received_block_async_connects_off_worker() {
         }
         let genesis = hub.tip_hash().unwrap();
         let b = mine(genesis, 1_300_000_000, 1);
-        let out = hub.accept_received_block_async(b).await.unwrap();
+        let out = hub.accept_submitted_block_async(b, true).await.unwrap();
         (out, hub.tip_height())
     });
     let (out, tip) = task.await.expect("join worker task");
@@ -2056,15 +2056,33 @@ fn restart_hub(dir: &rbitcoin_query::testutil::TempDir, hub: ChainHub) -> ChainH
     hub
 }
 
+/// `submitblock`'s accept, for a test that is not on a runtime.
+fn submit(hub: &std::sync::Arc<ChainHub>, block: &Block) {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(hub.accept_submitted_block_async(block.clone(), true))
+        .unwrap();
+}
+
+/// [`restart_hub`] for a shared hub.
+fn restart_arc(
+    dir: &rbitcoin_query::testutil::TempDir,
+    hub: std::sync::Arc<ChainHub>,
+) -> std::sync::Arc<ChainHub> {
+    let hub = std::sync::Arc::into_inner(hub).expect("the test holds the only hub");
+    ChainHub::into_arc(restart_hub(dir, hub))
+}
+
 /// A submitted side block is still held after a restart, so a child of it
-/// connects with no peer. Two tips: the side block at the tip's height, and
-/// one more block parked above it.
+/// connects with no peer.
 #[test]
 fn submitted_side_blocks_are_held_across_a_restart() {
     for prune in [false, true] {
         let (dir, hub) = rbitcoin_net::chain::tiny_regtest_hub_labeled("side-restart");
         hub.query.set_prune_seqsigwit(prune).unwrap();
         hub.ensure_genesis().unwrap();
+        let hub = ChainHub::into_arc(hub);
         let genesis = hub.tip_hash().unwrap();
         let time = hub.tip_header().unwrap().time;
         let x1 = mine(genesis, time + 1, 1);
@@ -2072,12 +2090,12 @@ fn submitted_side_blocks_are_held_across_a_restart() {
         let y2 = mine(x1.block_hash(), time + 3, 2);
         let y3 = mine(y2.block_hash(), time + 4, 3);
         let y4 = mine(y3.block_hash(), time + 5, 4);
-        hub.accept_submitted_block(x1).unwrap();
-        hub.accept_submitted_block(x2.clone()).unwrap();
-        let _ = hub.accept_submitted_block(y2.clone());
+        submit(&hub, &x1);
+        submit(&hub, &x2);
+        submit(&hub, &y2);
         assert_eq!(hub.tip_hash(), Some(x2.block_hash()));
 
-        let hub = restart_hub(&dir, hub);
+        let hub = restart_arc(&dir, hub);
         assert!(hub.held_body(&y2.block_hash()).is_some(), "prune={prune}");
         assert_eq!(hub.tip_hash(), Some(x2.block_hash()), "prune={prune}");
         // A resubmit leaves the file, and so the first-seen order, as it was.
@@ -2090,21 +2108,57 @@ fn submitted_side_blocks_are_held_across_a_restart() {
         let written = || std::fs::metadata(&file).unwrap().modified().unwrap();
         let first = written();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        let _ = hub.accept_submitted_block(y2.clone());
+        submit(&hub, &y2);
         assert_eq!(written(), first, "prune={prune}");
-        hub.accept_submitted_block(y3.clone()).unwrap();
+        submit(&hub, &y3);
         assert_eq!(hub.tip_hash(), Some(y3.block_hash()), "prune={prune}");
-        hub.accept_submitted_block(y4.clone()).unwrap();
+        submit(&hub, &y4);
         assert_eq!(hub.tip_hash(), Some(y4.block_hash()), "prune={prune}");
 
         // The connected block's file goes at the next start.
         let kept = hub.query.store().path().join("side_blocks");
         assert!(kept.join(y2.block_hash().to_string()).exists());
         std::fs::write(kept.join("stray"), b"x").unwrap();
-        let hub = restart_hub(&dir, hub);
+        let hub = restart_arc(&dir, hub);
         assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 0);
         assert_eq!(hub.tip_hash(), Some(y4.block_hash()), "prune={prune}");
     }
+}
+
+/// A child of a side block that fell too far below the tip is dropped at the
+/// next start, with its file.
+#[test]
+fn a_restart_drops_a_stale_child_of_a_side_block() {
+    let (dir, hub) = rbitcoin_net::chain::tiny_regtest_hub_labeled("side-stale");
+    hub.ensure_genesis().unwrap();
+    let hub = ChainHub::into_arc(hub);
+    let mut prev = hub.tip_hash().unwrap();
+    let time = hub.tip_header().unwrap().time;
+    let y1 = mine(prev, time + 1000, 1);
+    let y2 = mine(y1.block_hash(), time + 1001, 2);
+    let y2h = y2.block_hash();
+    let y = [y1, y2];
+    for h in 1..=rbitcoin_net::held_bodies::HeldBodies::STALE_BELOW + 3 {
+        let block = mine(prev, time + h, h);
+        prev = block.block_hash();
+        hub.accept_block(block).unwrap();
+        if h == 3 {
+            // Below the tip, so both are held and neither connects.
+            submit(&hub, &y[0]);
+            submit(&hub, &y[1]);
+        }
+    }
+    let file = hub
+        .query
+        .store()
+        .path()
+        .join("side_blocks")
+        .join(y2h.to_string());
+    assert!(file.exists());
+
+    let hub = restart_arc(&dir, hub);
+    assert!(hub.held_body(&y2h).is_none());
+    assert!(!file.exists());
 }
 
 /// Tip A1, B1+B2 reorg away from it, then the heavier A2+A3 with A1 resent

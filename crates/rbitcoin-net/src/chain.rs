@@ -1416,6 +1416,10 @@ impl ChainHub {
         for block in crate::side_bodies::load(store) {
             self.hold_body(Arc::new(block), false);
         }
+        // `park_body` cannot place a child of a side block; the trim can.
+        if let Some(tip) = self.tip_height() {
+            self.trim_held_bodies(tip);
+        }
         crate::side_bodies::sweep(store, |h| self.held_bodies.contains(h));
     }
 
@@ -5244,7 +5248,7 @@ impl ChainHub {
     /// Production "we received a full block" (P2P `block` / compact, RPC
     /// `submitblock`). Runs on the process-wide `tip-accept` thread (lookup →
     /// load → `rbtc-scripts-*` steal → write). Peer sessions and HTTP
-    /// `submitblock` use [`Self::accept_received_block_async`]. This sync
+    /// `submitblock` use [`Self::accept_submitted_block_async`]. This sync
     /// wrapper is for stack hubs and tests.
     ///
     /// Tip-extend via [`Self::accept_block`]; otherwise hold the body by hash
@@ -5379,23 +5383,10 @@ impl ChainHub {
         self.query.flush_for_shutdown()
     }
 
-    /// Peer-session accept: same work as [`Self::accept_received_block`], awaited
-    /// so the tokio worker is not parked across confirm. The job holds this
-    /// `Arc`.
-    pub async fn accept_received_block_async(
-        self: &Arc<Self>,
-        block: Block,
-    ) -> Result<AcceptOutcome, NetError> {
-        let hub = Arc::clone(self);
-        crate::tip_accept::run_on_tip_accept_async(move || {
-            hub.accept_received_block_inner(Arc::new(block), false)
-        })
-        .await
-    }
-
-    /// `submitblock`: [`Self::accept_received_block`], then keep a body it
-    /// left parked across a restart. `body_checked` is false when the parent
-    /// was not found and no body rule ran; such a body is not written.
+    /// `submitblock`: [`Self::accept_received_block`] awaited on `tip-accept`,
+    /// then keep a body it left parked across a restart. `body_checked` is
+    /// false when the parent was not found and no body rule ran; such a body
+    /// is not written. The job holds this `Arc`.
     pub async fn accept_submitted_block_async(
         self: &Arc<Self>,
         block: Block,
@@ -5403,28 +5394,14 @@ impl ChainHub {
     ) -> Result<AcceptOutcome, NetError> {
         let hub = Arc::clone(self);
         crate::tip_accept::run_on_tip_accept_async(move || {
-            hub.accept_submitted_inner(block, body_checked)
+            let hash = block.block_hash();
+            let out = hub.accept_received_block_inner(Arc::new(block), false);
+            if body_checked && out.is_ok() {
+                hub.keep_held_body(&hash);
+            }
+            out
         })
         .await
-    }
-
-    /// [`Self::accept_submitted_block_async`] for a caller off the runtime.
-    #[doc(hidden)]
-    pub fn accept_submitted_block(&self, block: Block) -> Result<AcceptOutcome, NetError> {
-        crate::tip_accept::run_on_tip_accept(|| self.accept_submitted_inner(block, true))
-    }
-
-    fn accept_submitted_inner(
-        &self,
-        block: Block,
-        body_checked: bool,
-    ) -> Result<AcceptOutcome, NetError> {
-        let hash = block.block_hash();
-        let out = self.accept_received_block_inner(Arc::new(block), false);
-        if body_checked && out.is_ok() {
-            self.keep_held_body(&hash);
-        }
-        out
     }
 
     fn keep_held_body(&self, hash: &BlockHash) {

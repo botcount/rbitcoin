@@ -539,7 +539,7 @@ A peer's block gets the same checks before it is held. A block that extends the 
 
 A client that disconnects before the answer does not cancel the submit.
 
-A side block that `submitblock` holds is also written to `store/side_blocks/`, so it is still held after a restart and a later child can connect it. The limits are those of held blocks: the newest 320, none more than 288 below the tip. A side block from a peer is held in memory only.
+A side block that `submitblock` holds is also written to `store/side_blocks/`, so it is still held after a restart and a later child can connect it. The limits are those of held blocks: the newest 320, none more than 288 below the tip. If the write fails, the node logs a warning and holds the block in memory only. A side block from a peer is held in memory only.
 
 While initial block download owns the chain, a block that passes the checks before connect gets error `-28` `initial block download owns the chain`, also one that would only be a side branch. Send it again later. A block already on the chain, or one refused by those checks, answers as usual.
 
@@ -609,7 +609,7 @@ Without `--sh-index`, `getindexinfo "scripthashindex"` is `{}`.
 
 All networks. Active + archive `valid-fork` + held `valid-headers` + header-only (`submitheader` / P2P headers). Invalid body after a known header marks that branch `invalid`.
 
-A tip at or above an invalidated block or a kept connect failure is `invalid`, and, as in Core, such a block is not listed when a tip builds on it (`SetBlockFailureFlags`). Side tips are not kept across a restart ([`COMPAT.md`](../COMPAT.md)).
+A tip at or above an invalidated block or a kept connect failure is `invalid`, and, as in Core, such a block is not listed when a tip builds on it (`SetBlockFailureFlags`). Side tips are not kept across a restart, except a branch whose held blocks came from `submitblock` ([`COMPAT.md`](../COMPAT.md)).
 
 ### `getdeploymentinfo`
 

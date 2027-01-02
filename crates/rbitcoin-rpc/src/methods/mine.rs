@@ -1530,7 +1530,7 @@ pub fn submit_reason_is_mutated(block: &Block, reason: &str) -> bool {
 pub enum SubmitInputsPoint {
     /// After the block checks, before the relay pick.
     AfterBlockChecks,
-    /// After compact-block relay, before `accept_received_block_async`.
+    /// After compact-block relay, before `accept_submitted_block_async`.
     BeforeConnect,
 }
 
