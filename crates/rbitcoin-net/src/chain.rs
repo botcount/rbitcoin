@@ -1332,7 +1332,7 @@ impl ChainHub {
         let query = Arc::new(query);
         let invalidated = Invalidated::open(query.store().path());
         let header_report = HeaderReport::new(invalidated.set.read().unwrap().clone());
-        Self {
+        let hub = Self {
             query,
             cache: Arc::new(BlockCache::new()),
             params,
@@ -1404,7 +1404,19 @@ impl ChainHub {
             stored_header_lookups: AtomicU64::new(0),
             #[cfg(debug_assertions)]
             tip_wtx_scans: AtomicU64::new(0),
+        };
+        hub.restore_side_bodies();
+        hub
+    }
+
+    /// Hold again the side bodies `submitblock` kept, and drop the files of
+    /// those that connected or fell too far below the tip.
+    fn restore_side_bodies(&self) {
+        let store = self.query.store().path();
+        for block in crate::side_bodies::load(store) {
+            self.hold_body(Arc::new(block), false);
         }
+        crate::side_bodies::sweep(store, |h| self.held_bodies.contains(h));
     }
 
     /// One in-flight body ask. Connected and held bodies are not claims.
@@ -5379,6 +5391,47 @@ impl ChainHub {
             hub.accept_received_block_inner(Arc::new(block), false)
         })
         .await
+    }
+
+    /// `submitblock`: [`Self::accept_received_block`], then keep a body it
+    /// left parked across a restart. `body_checked` is false when the parent
+    /// was not found and no body rule ran; such a body is not written.
+    pub async fn accept_submitted_block_async(
+        self: &Arc<Self>,
+        block: Block,
+        body_checked: bool,
+    ) -> Result<AcceptOutcome, NetError> {
+        let hub = Arc::clone(self);
+        crate::tip_accept::run_on_tip_accept_async(move || {
+            hub.accept_submitted_inner(block, body_checked)
+        })
+        .await
+    }
+
+    /// [`Self::accept_submitted_block_async`] for a caller off the runtime.
+    #[doc(hidden)]
+    pub fn accept_submitted_block(&self, block: Block) -> Result<AcceptOutcome, NetError> {
+        crate::tip_accept::run_on_tip_accept(|| self.accept_submitted_inner(block, true))
+    }
+
+    fn accept_submitted_inner(
+        &self,
+        block: Block,
+        body_checked: bool,
+    ) -> Result<AcceptOutcome, NetError> {
+        let hash = block.block_hash();
+        let out = self.accept_received_block_inner(Arc::new(block), false);
+        if body_checked && out.is_ok() {
+            self.keep_held_body(&hash);
+        }
+        out
+    }
+
+    fn keep_held_body(&self, hash: &BlockHash) {
+        if let Some(block) = self.held_body(hash) {
+            let store = self.query.store().path();
+            crate::side_bodies::save(store, &block, |h| self.held_bodies.contains(h));
+        }
     }
 
     pub fn accept_received_on_lane(

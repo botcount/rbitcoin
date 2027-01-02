@@ -2056,6 +2056,57 @@ fn restart_hub(dir: &rbitcoin_query::testutil::TempDir, hub: ChainHub) -> ChainH
     hub
 }
 
+/// A submitted side block is still held after a restart, so a child of it
+/// connects with no peer. Two tips: the side block at the tip's height, and
+/// one more block parked above it.
+#[test]
+fn submitted_side_blocks_are_held_across_a_restart() {
+    for prune in [false, true] {
+        let (dir, hub) = rbitcoin_net::chain::tiny_regtest_hub_labeled("side-restart");
+        hub.query.set_prune_seqsigwit(prune).unwrap();
+        hub.ensure_genesis().unwrap();
+        let genesis = hub.tip_hash().unwrap();
+        let time = hub.tip_header().unwrap().time;
+        let x1 = mine(genesis, time + 1, 1);
+        let x2 = mine(x1.block_hash(), time + 2, 2);
+        let y2 = mine(x1.block_hash(), time + 3, 2);
+        let y3 = mine(y2.block_hash(), time + 4, 3);
+        let y4 = mine(y3.block_hash(), time + 5, 4);
+        hub.accept_submitted_block(x1).unwrap();
+        hub.accept_submitted_block(x2.clone()).unwrap();
+        let _ = hub.accept_submitted_block(y2.clone());
+        assert_eq!(hub.tip_hash(), Some(x2.block_hash()));
+
+        let hub = restart_hub(&dir, hub);
+        assert!(hub.held_body(&y2.block_hash()).is_some(), "prune={prune}");
+        assert_eq!(hub.tip_hash(), Some(x2.block_hash()), "prune={prune}");
+        // A resubmit leaves the file, and so the first-seen order, as it was.
+        let file = hub
+            .query
+            .store()
+            .path()
+            .join("side_blocks")
+            .join(y2.block_hash().to_string());
+        let written = || std::fs::metadata(&file).unwrap().modified().unwrap();
+        let first = written();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let _ = hub.accept_submitted_block(y2.clone());
+        assert_eq!(written(), first, "prune={prune}");
+        hub.accept_submitted_block(y3.clone()).unwrap();
+        assert_eq!(hub.tip_hash(), Some(y3.block_hash()), "prune={prune}");
+        hub.accept_submitted_block(y4.clone()).unwrap();
+        assert_eq!(hub.tip_hash(), Some(y4.block_hash()), "prune={prune}");
+
+        // The connected block's file goes at the next start.
+        let kept = hub.query.store().path().join("side_blocks");
+        assert!(kept.join(y2.block_hash().to_string()).exists());
+        std::fs::write(kept.join("stray"), b"x").unwrap();
+        let hub = restart_hub(&dir, hub);
+        assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 0);
+        assert_eq!(hub.tip_hash(), Some(y4.block_hash()), "prune={prune}");
+    }
+}
+
 /// Tip A1, B1+B2 reorg away from it, then the heavier A2+A3 with A1 resent
 /// by a peer. `prune` is `--prune-seqsigwit`; `restart` reopens the store
 /// before A1 arrives. True when the node ends on A3.

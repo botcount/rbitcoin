@@ -231,6 +231,7 @@ itself changed.
     header.body / header.head    # Class A headers + hash index (overflow: header.head.gN; each gen has a .mlt multi-list sidecar)
     header.adopt                     # IBD checkpoint list + milestone hash (not a header-chain copy)
     block.invalid                    # blocks that failed connect, kept across restart
+    side_blocks/                     # side blocks `submitblock` holds: one consensus-encoded block per hash. At most 320; a file that no longer names a held block goes at the next side-block submit or start. No SCHEMA_VERSION bump
     txout.body / create.loc / create.off / create.loc.ovf   # Class A outs (hot loc)
     seqsigwit.body / seqsigwit.loc / seqsigwit.off / seqsigwit.loc.ovf       # Class A inputs+witness when unpruned (cold loc). With seqsigwit.prune these four stay at the file header
     seqsigwit.prune                  # optional: u32 LE pruneheight sidecar (`--prune-seqsigwit`; missing = off). Presence is prune mode

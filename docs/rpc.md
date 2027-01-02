@@ -539,6 +539,8 @@ A peer's block gets the same checks before it is held. A block that extends the 
 
 A client that disconnects before the answer does not cancel the submit.
 
+A side block that `submitblock` holds is also written to `store/side_blocks/`, so it is still held after a restart and a later child can connect it. The limits are those of held blocks: the newest 320, none more than 288 below the tip. A side block from a peer is held in memory only.
+
 While initial block download owns the chain, a block that passes the checks before connect gets error `-28` `initial block download owns the chain`, also one that would only be a side branch. Send it again later. A block already on the chain, or one refused by those checks, answers as usual.
 
 A local store fault, including one reading the parent or tip header or a spent output, is RPC error `-25` (Core `state.IsError()`). A cancelled connect is `inconclusive`. Neither caches the block as invalid.

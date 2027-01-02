@@ -1675,7 +1675,7 @@ async fn submit_block(
         SubmitPrep::Ready {
             block,
             already_held,
-            ..
+            body_checked,
         } => {
             // Core `AcceptBlock` fires `NewPoWValidBlock` here, before
             // `ConnectBlock` reads the inputs.
@@ -1691,7 +1691,9 @@ async fn submit_block(
             }
             #[cfg(not(debug_assertions))]
             let _ = hook;
-            let result = chain.accept_received_block_async(block.clone()).await;
+            let result = chain
+                .accept_submitted_block_async(block.clone(), body_checked)
+                .await;
             let chain_fin = std::sync::Arc::clone(&chain);
             rbitcoin_net::off_pool_budgeted(move || {
                 if let Some(staged) = staged {

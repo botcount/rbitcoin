@@ -2340,6 +2340,11 @@ fn chain_ops_resubmit_reorged_off_block(ctx: &RpcContext, hub: &rbitcoin_net::Ch
     assert!(submit(&a).is_null(), "A connects");
     let b = mine(tip.block_hash(), tip.time + 2, height + 1);
     assert_eq!(submit(&b), "inconclusive", "B is an equal-work sibling");
+    let kept = hub.query.store().path().join("side_blocks");
+    assert!(
+        kept.join(b.block_hash().to_string()).exists(),
+        "a submitted side block is kept across restart"
+    );
     let c = mine(b.block_hash(), tip.time + 3, height + 2);
     assert!(submit(&c).is_null(), "C reorgs to the B branch");
     assert_eq!(best_hash(ctx), json!(c.block_hash().to_string()));
